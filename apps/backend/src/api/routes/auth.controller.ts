@@ -238,6 +238,9 @@ export class AuthController {
     return response.redirect(302, `${scheme}?${params.toString()}`);
   }
 
+  // haSHtag: capped per IP, each call keeps a sign-in in Redis for 10 minutes
+  @UseGuards(ThrottlerRealIpGuard)
+  @Throttle({ default: { limit: 30, ttl: 600000 } })
   @Get('/oauth/:provider')
   async oauthLink(
     @Req() req: Request,
@@ -253,6 +256,17 @@ export class AuthController {
       req?.cookies?.oauth_state?.startsWith?.('login-')
         ? req.cookies.oauth_state
         : `login-${makeSecureId(16)}`;
+    // haSHtag: a secret of this browser for this sign-in, separate from the
+    // state (which travels in the redirect URL): only this browser can finish
+    // it. Host-only, httpOnly, Lax: sent on the same-site callback request
+    const binding = makeSecureId(32);
+    response.cookie('oauth_binding', binding, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      ...(!process.env.NOT_SECURED ? { secure: true } : {}),
+      expires: new Date(Date.now() + 1000 * 60 * 10),
+    });
     response.cookie('oauth_state', state, {
       domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
       ...(!process.env.NOT_SECURED
@@ -265,7 +279,7 @@ export class AuthController {
       expires: new Date(Date.now() + 1000 * 60 * 10),
     });
 
-    return this._authService.oauthLink(provider, { ...query, state });
+    return this._authService.oauthLink(provider, { ...query, state, binding });
   }
 
   @Post('/activate')
@@ -390,6 +404,7 @@ export class AuthController {
       redirect_uri,
       state,
       req?.cookies?.oauth_state,
+      req?.cookies?.oauth_binding,
       getOrgFromCookie
     );
 

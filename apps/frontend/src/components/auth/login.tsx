@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { GithubProvider } from '@gitroom/frontend/components/auth/providers/github.provider';
@@ -23,6 +24,8 @@ type Inputs = {
   provider: 'LOCAL';
 };
 export function Login() {
+  // haSHtag: back here after a sign-in that could not finish
+  const expired = useSearchParams()?.get('expired') === '1';
   const t = useT();
   const [loading, setLoading] = useState(false);
   const [notActivated, setNotActivated] = useState(false);
@@ -75,6 +78,11 @@ export function Login() {
               {t('sign_in', 'Sign In')}
             </h1>
           </div>
+          {expired && (
+            <div className="text-red-400 text-[14px] mt-[16px]">
+              {t('sign_in_expired', 'Sign-in expired, try again')}
+            </div>
+          )}
           <div className="text-[14px] mt-[32px] mb-[12px]">
             {t('continue_with', 'Continue With')}
           </div>

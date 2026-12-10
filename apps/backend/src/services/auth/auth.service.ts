@@ -6,6 +6,7 @@ import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/us
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
+import { SignInExpired } from '@gitroom/backend/services/auth/providers.interface';
 import dayjs from 'dayjs';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
@@ -19,9 +20,22 @@ import { isDisposableEmailDomain } from 'disposable-email-domains-js';
 import { isFakeDomain } from 'fakefilter';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 
-// the only redirect that leads back to the mobile app (GET /auth/oauth-mobile-callback)
-const mobileRedirectUri = () =>
-  `${process.env.NEXT_PUBLIC_BACKEND_URL}/auth/oauth-mobile-callback`;
+// the only redirect that leads back to the mobile app (GET
+// /auth/oauth-mobile-callback); none without a valid https backend URL
+const mobileRedirectUri = () => {
+  try {
+    const backend = new URL(process.env.NEXT_PUBLIC_BACKEND_URL || '');
+    if (backend.protocol !== 'https:') {
+      return undefined;
+    }
+    return `${backend.origin}${backend.pathname.replace(
+      /\/+$/,
+      ''
+    )}/auth/oauth-mobile-callback`;
+  } catch (err) {
+    return undefined;
+  }
+};
 
 @Injectable()
 export class AuthService {
@@ -553,6 +567,7 @@ export class AuthService {
     redirectUri?: string,
     state?: string,
     stateCookie?: string,
+    bindingCookie?: string,
     addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
   ) {
     const providerInstance = this._providerManager.getProvider(provider);
@@ -562,28 +577,30 @@ export class AuthService {
     // haSHtag: the mobile path only runs for an install with a mobile app
     // (MOBILE_APP_SCHEME) and only for its exact callback, and never for a
     // provider that always checks the state (the install's own sign-in)
+    const expectedMobile = mobileRedirectUri();
     const mobile =
       !providerInstance.alwaysCheckState &&
       !!process.env.MOBILE_APP_SCHEME &&
+      !!expectedMobile &&
       !!redirectUri &&
-      redirectUri === mobileRedirectUri();
+      redirectUri === expectedMobile;
     if (
       (providerInstance.alwaysCheckState || !process.env.NOT_SECURED) &&
       !mobile &&
       (!state || state !== stateCookie)
     ) {
-      // the callback opened in another browser, or too late
-      throw new HttpException('Sign-in expired, please sign in again', 400);
+      throw new SignInExpired();
     }
 
     const token = await providerInstance.getToken(
       code,
       mobile ? redirectUri : undefined,
-      state
+      state,
+      bindingCookie
     );
     const user = !!token && (await providerInstance.getUser(token));
     if (!user || !user.id) {
-      throw new HttpException('Sign-in expired, please sign in again', 400);
+      throw new SignInExpired();
     }
     const checkExists = await this._userService.getUserByProvider(
       user.id,
