@@ -346,3 +346,32 @@ even when invited into another one. Avoiding that needs a user-only create (upst
      back to none.
 - LeftHandDev's branded sign-in page already passes the challenge through (LHD PR #4 sends
   `code_challenge_method` only with a challenge), so no change is needed there.
+
+### Security review of milestone 2 (2026-12-10): fixes on the same branch
+1. **PKCE now protects a stolen code (medium).**
+   - Before, the verifier was keyed by `state`. The state travels in the redirect URL, and the
+     `oauth_state` cookie holds the same string, so anyone who saw that URL could finish the
+     sign-in.
+   - Now `GET /auth/oauth/GENERIC` also sets a separate random secret, `oauth_binding`, in a
+     host-only, httpOnly, Secure, SameSite=Lax cookie that never appears in a URL.
+   - The verifier is stored as `pkce:GENERIC:<sha256(binding)>` together with its state. The
+     exchange needs the binding cookie, the matching state and the state cookie.
+   - An e2e test shows that the URL's code and state with a forged `oauth_state` (or the attacker's
+     own binding) give no token request and no auth cookie. Those attempts can't burn the real
+     sign-in either.
+2. **A failed sign-in** (missing or wrong cookie, unknown or used state, a code the identity
+   provider refuses) is a 400 `{ code: 'sign_in_expired', message: 'Sign-in expired, try again' }`
+   (`SignInExpired`), never a 500. The sign-in page then sends the person to
+   `/auth/login?expired=1`, which says "Sign-in expired, try again".
+3. **`GET /auth/oauth/:provider`** is rate limited per IP (ThrottlerRealIpGuard, 30 per 10 minutes).
+   The Redis entry keeps its 600 s TTL.
+4. **The mobile callback** is only defined when `NEXT_PUBLIC_BACKEND_URL` is a valid absolute
+   https URL. A trailing slash is normalised. Otherwise the mobile path is off.
+5. **A refused token request** logs only the HTTP status and the identity provider's error code,
+   never its response text.
+6. **Deploy note:** anyone in the middle of a sign-in at the switch-over (or with an old tab) fails
+   once and lands on `/auth/login` with "Sign-in expired, try again"; they start again from there.
+- **Redis:** GETDEL needs Redis 6.2+. The NAS runs Redis 7.2.17 (checked 2026-12-10).
+- **NOT_SECURED (note only):** in a cross-origin development setup (frontend and backend on
+  different sites) a SameSite=Lax binding cookie may not reach the backend's exchange call.
+  haSHtag runs same-origin over https, so this only matters for local development across sites.

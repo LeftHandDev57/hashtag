@@ -120,63 +120,96 @@ describe('LeftHandDev sign-in through the real Nest app (PKCE S256, state cookie
     tokenCalls = [];
   });
 
-  // GET /auth/oauth/GENERIC: the link and the state cookie the browser keeps
+  // GET /auth/oauth/GENERIC: the link and the cookies the browser keeps
   const start = async () => {
     const response = await fetch(`${base}/auth/oauth/GENERIC`);
     const link = await response.text();
-    const cookie = (response.headers.get('set-cookie') || '').match(/oauth_state=([^;]+)/)?.[1] || '';
-    return { link, cookie };
+    const cookies = response.headers.getSetCookie();
+    const value = (name: string) =>
+      cookies.map((c) => c.match(new RegExp(`^${name}=([^;]+)`))?.[1]).find(Boolean) || '';
+    const binding = cookies.find((c) => c.startsWith('oauth_binding=')) || '';
+    return { status: response.status, link, state: value('oauth_state'), binding: value('oauth_binding'), bindingCookie: binding };
   };
 
-  const exists = (body: any, cookie?: string) =>
+  const exists = (body: any, cookies: Record<string, string> = {}) =>
     fetch(`${base}/auth/oauth/GENERIC/exists`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        ...(cookie ? { cookie: `oauth_state=${cookie}` } : {}),
+        cookie: Object.entries(cookies)
+          .filter(([, v]) => v)
+          .map(([k, v]) => `${k}=${v}`)
+          .join('; '),
       },
       body: JSON.stringify(body),
     });
 
-  it('the authorize link carries an S256 challenge, never the verifier', async () => {
-    const { link, cookie } = await start();
+  it('the authorize link carries an S256 challenge; the binding stays in an httpOnly Lax cookie', async () => {
+    const { link, state, binding, bindingCookie } = await start();
     const url = new URL(link);
     expect(url.searchParams.get('client_id')).toBe('hashtag');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(url.searchParams.get('state')).toBe(cookie);
+    expect(url.searchParams.get('state')).toBe(state);
+    expect(binding.length).toBeGreaterThanOrEqual(32);
+    expect(link).not.toContain(binding);
+    expect(bindingCookie).toMatch(/HttpOnly/i);
+    expect(bindingCookie).toMatch(/SameSite=Lax/i);
+    expect(bindingCookie).toMatch(/Secure/i);
   });
 
-  it('signs the owner in with the code, the state and its cookie', async () => {
-    const { link, cookie } = await start();
-    const { code, state } = authorize(link);
-    const response = await exists({ code, state }, cookie);
+  it('the browser that started it signs the owner in', async () => {
+    const { link, state, binding } = await start();
+    const { code } = authorize(link);
+    const response = await exists({ code, state }, { oauth_state: state, oauth_binding: binding });
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie') || '').toMatch(/auth=/);
-    // the identity provider got the verifier and accepted it
     expect(tokenCalls).toHaveLength(1);
     expect(tokenCalls[0].get('code_verifier')).toBeTruthy();
   });
 
-  it('a state is used once: the same sign-in can not be replayed', async () => {
-    const { link, cookie } = await start();
-    const first = authorize(link);
-    expect((await exists(first, cookie)).status).toBe(200);
-    const second = authorize(link); // same challenge, a new code
-    const replay = await exists(second, cookie);
-    expect(replay.status).not.toBe(200);
-    expect(tokenCalls).toHaveLength(1);
+  it('a stolen redirect URL (code and state, forged oauth_state cookie) gets nothing', async () => {
+    const victim = await start();
+    const { code, state } = authorize(victim.link);
+    for (const forged of ['', 'x'.repeat(32), victim.state]) {
+      const response = await exists({ code, state }, { oauth_state: state, oauth_binding: forged });
+      expect(response.status).toBe(400);
+      expect(response.headers.get('set-cookie') || '').not.toMatch(/auth=/);
+    }
+    expect(tokenCalls).toHaveLength(0);
+    // the attempts did not burn the victim's sign-in
+    const own = await exists({ code, state }, { oauth_state: state, oauth_binding: victim.binding });
+    expect(own.status).toBe(200);
   });
 
-  it('without the state cookie (login CSRF) the code is never exchanged', async () => {
-    const { link } = await start();
-    const { code, state } = authorize(link);
-    expect((await exists({ code, state })).status).not.toBe(200);
-    expect((await exists({ code, state }, 'login-someone-else')).status).not.toBe(200);
+  it("an attacker's own binding with the victim's code and state gets nothing", async () => {
+    const victim = await start();
+    const attacker = await start();
+    const { code, state } = authorize(victim.link);
+    const response = await exists({ code, state }, { oauth_state: state, oauth_binding: attacker.binding });
+    expect(response.status).toBe(400);
     expect(tokenCalls).toHaveLength(0);
   });
 
-  it('a redirect_uri in the body (the mobile path) does not skip the cookie', async () => {
+  it("a failed sign-in is a 400 with code 'sign_in_expired', never a 500", async () => {
+    const { link, state, binding } = await start();
+    const first = authorize(link);
+    expect((await exists(first, { oauth_state: state, oauth_binding: binding })).status).toBe(200);
+    // replayed, without cookies, and with a code the identity provider refuses
+    const replay = await exists(authorize(link), { oauth_state: state, oauth_binding: binding });
+    const noCookie = await exists(first);
+    const fresh = await start();
+    const refused = await exists(
+      { code: 'code-never-issued', state: fresh.state },
+      { oauth_state: fresh.state, oauth_binding: fresh.binding }
+    );
+    for (const response of [replay, noCookie, refused]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: 'sign_in_expired', message: 'Sign-in expired, try again' });
+    }
+  });
+
+  it('a redirect_uri in the body (the mobile path) does not skip the cookies', async () => {
     const { link } = await start();
     const { code, state } = authorize(link);
     process.env.MOBILE_APP_SCHEME = 'postiz://auth/callback';
@@ -186,17 +219,26 @@ describe('LeftHandDev sign-in through the real Nest app (PKCE S256, state cookie
       redirect_uri: 'https://hashtag.example/api/auth/oauth-mobile-callback',
     });
     delete process.env.MOBILE_APP_SCHEME;
-    expect(response.status).not.toBe(200);
+    expect(response.status).toBe(400);
     expect(tokenCalls).toHaveLength(0);
   });
 
   it('a code from a sign-in started elsewhere fails at the identity provider', async () => {
-    // our state and cookie, but a code issued for someone else's challenge
-    const { cookie } = await start();
-    const foreign = `code-foreign`;
-    issued.set(foreign, { challenge: 'A'.repeat(43), method: 'S256' });
-    const response = await exists({ code: foreign, state: cookie }, cookie);
-    expect(response.status).not.toBe(200);
+    const { state, binding } = await start();
+    issued.set('code-foreign', { challenge: 'A'.repeat(43), method: 'S256' });
+    const response = await exists({ code: 'code-foreign', state }, { oauth_state: state, oauth_binding: binding });
+    expect(response.status).toBe(400);
     expect(tokenCalls).toHaveLength(1);
+  });
+
+  // last: it uses up this address's allowance
+  it('the sign-in link is rate limited per address', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      statuses.push((await start()).status);
+    }
+    expect(statuses).toContain(429);
+    // 30 per 10 minutes in all, this file's earlier sign-ins included
+    expect(statuses.filter((s) => s === 200).length).toBeLessThan(30);
   });
 });

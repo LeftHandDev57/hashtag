@@ -1,13 +1,17 @@
 import {
   AuthProvider,
   AuthProviderAbstract,
+  SignInExpired,
 } from '@gitroom/backend/services/auth/providers.interface';
 import { createHash, randomBytes } from 'crypto';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 
-// the code verifier of a sign-in, as long as its state cookie (10 minutes)
+// the code verifier of a sign-in, as long as its cookies (10 minutes), under
+// a hash of the browser's binding secret: the state is in the redirect URL,
+// the binding never is
 const PKCE_SECONDS = 600;
-const pkceKey = (state: string) => `pkce:GENERIC:${state}`;
+const pkceKey = (binding: string) =>
+  `pkce:GENERIC:${createHash('sha256').update(binding).digest('hex')}`;
 
 @AuthProvider({ provider: 'GENERIC' })
 export class OauthProvider extends AuthProviderAbstract {
@@ -48,23 +52,27 @@ export class OauthProvider extends AuthProviderAbstract {
   // haSHtag: the identity provider gets a PKCE S256 challenge; the verifier
   // waits in Redis under the sign-in's state, for as long as the state cookie
   // lives, and is used once
-  async generateLink(query?: { state?: string }): Promise<string> {
+  async generateLink(query?: {
+    state?: string;
+    binding?: string;
+  }): Promise<string> {
     const { authUrl, clientId, frontendUrl } = this.getConfig();
     const state = query?.state;
-    if (!state) {
+    const binding = query?.binding;
+    if (!state || !binding) {
       throw new Error('Missing state');
     }
 
     const verifier = randomBytes(64).toString('base64url');
     const stored = await ioRedis.set(
-      pkceKey(state),
-      verifier,
+      pkceKey(binding),
+      JSON.stringify({ verifier, state }),
       'EX',
       PKCE_SECONDS,
       'NX'
     );
     if (stored !== 'OK') {
-      throw new Error('Invalid state');
+      throw new SignInExpired();
     }
 
     const params = new URLSearchParams({
@@ -80,15 +88,25 @@ export class OauthProvider extends AuthProviderAbstract {
     return `${authUrl}?${params.toString()}`;
   }
 
+  // Only the browser that started the sign-in (binding cookie) can exchange a
+  // code, and only once: someone who only saw the redirect URL (code and
+  // state) has no verifier to send
   async getToken(
     code: string,
     _redirectUri?: string,
-    state?: string
+    state?: string,
+    binding?: string
   ): Promise<string> {
     const { tokenUrl, clientId, clientSecret, frontendUrl } = this.getConfig();
-    const verifier = state ? await ioRedis.getdel(pkceKey(state)) : null;
-    if (!verifier) {
-      throw new Error('Invalid state');
+    const stored = binding ? await ioRedis.getdel(pkceKey(binding)) : null;
+    let pending: { verifier?: string; state?: string } = {};
+    try {
+      pending = stored ? JSON.parse(stored) : {};
+    } catch (err) {
+      pending = {};
+    }
+    if (!pending.verifier || !state || pending.state !== state) {
+      throw new SignInExpired();
     }
 
     const response = await fetch(`${tokenUrl}`, {
@@ -103,13 +121,19 @@ export class OauthProvider extends AuthProviderAbstract {
         client_secret: clientSecret,
         code,
         redirect_uri: `${frontendUrl}/settings`,
-        code_verifier: verifier,
+        code_verifier: pending.verifier,
       }),
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Token request failed: ${error}`);
+      // the status and the error code only, never the identity provider's text
+      const { error } = await response.json().catch(() => ({}));
+      console.log(
+        `OIDC token request failed: ${response.status} ${
+          typeof error === 'string' ? error.replace(/[^\w.-]/g, '').slice(0, 64) : ''
+        }`
+      );
+      throw new SignInExpired();
     }
 
     const { access_token } = await response.json();
