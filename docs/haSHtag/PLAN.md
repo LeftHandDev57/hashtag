@@ -255,3 +255,13 @@ Code and tests only. No image, nothing deployed. Where it differs from the plan 
     it with `debug_token` against the workspace's own app.
   - From there the usual page selection and save run.
 - **Tests:** `pnpm run test:hashtag` (Vitest, no database or network).
+- **Local boot (2026-12-10):** the built backend and orchestrator ran against throwaway local
+  Postgres, Redis and Temporal (nothing on the NAS), and `prisma db push` created the table.
+  With two LOCAL workspaces plus a USER invited into the first:
+  - workspace B saw none of A's keys and could not start a Meta connect;
+  - A's dialog used A's app id and `config_id`;
+  - the USER got 403 on list, save and token paste;
+  - a pasted token went through `social-connect` to Meta's `debug_token`, which refused the fake
+    app, and the state could not be used twice;
+  - the secret is stored as `enc:v1:` and appears in no log line.
+  The App keys screen was rendered and screenshotted. No real Meta app or token has been used yet.
