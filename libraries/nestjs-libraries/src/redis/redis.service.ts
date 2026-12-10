@@ -8,9 +8,18 @@ class MockRedis {
     return this.data.get(key);
   }
 
-  async set(key: string, value: any) {
+  async set(key: string, value: any, ...options: any[]) {
+    if (options.includes('NX') && this.data.has(key)) {
+      return null;
+    }
     this.data.set(key, value);
     return 'OK';
+  }
+
+  async getdel(key: string) {
+    const value = this.data.get(key);
+    this.data.delete(key);
+    return value ?? null;
   }
 
   async del(key: string) {
@@ -42,3 +51,28 @@ export const ioRedis = process.env.REDIS_URL
       connectTimeout: 10000,
     })
   : (new MockRedis() as unknown as Redis); // Type cast to Redis to maintain interface compatibility
+
+// haSHtag: a new connection state belongs to one workspace only. It is
+// claimed with SET NX; a state that is taken (a provider's short random state
+// colliding) asks for a new auth URL, at most three times.
+export const reserveConnectState = async <T extends { state: string }>(
+  organizationId: string,
+  generate: () => Promise<T>,
+  seconds = 3600
+): Promise<T> => {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const auth = await generate();
+    if (
+      (await ioRedis.set(
+        `organization:${auth.state}`,
+        organizationId,
+        'EX',
+        seconds,
+        'NX'
+      )) === 'OK'
+    ) {
+      return auth;
+    }
+  }
+  throw new Error('Could not reserve a new connection state');
+};

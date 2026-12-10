@@ -265,3 +265,44 @@ Code and tests only. No image, nothing deployed. Where it differs from the plan 
     app, and the state could not be used twice;
   - the secret is stored as `enc:v1:` and appears in no log line.
   The App keys screen was rendered and screenshotted. No real Meta app or token has been used yet.
+
+### Security review of milestone 1 (2026-12-10): fixes on the same branch
+1. **Sentry (medium):**
+   - The scrubber now also filters `clientSecret` and `token` (keys, JSON and query patterns).
+   - The bodies of `/provider-credentials`, `/integrations/social/:integration/token` and
+     `social-connect` are never recorded (`ignoreIncomingRequestBody`).
+   - The keys save is race-safe: an update first, then a create, and a create that loses a race
+     (P2002) turns into an update. Keys removed meanwhile give a 409 instead of a row with no
+     secret.
+   - A test sends real Sentry error events for both routes and finds no secret. A control run
+     without the scrubber shows the body does reach the event.
+2. **`subscribeToAutomations`** (Facebook, Instagram) always runs in the channel's own workspace,
+   including from the orchestrator.
+3. **One-time states:** `login:` (OAuth providers) and `pasted:` are taken with GETDEL. Tests race
+   three requests and only one reaches the provider.
+4. **`organization:<state>`** is claimed with SET NX everywhere it is written (`reserveConnectState`):
+   the dashboard, the public API, the enterprise route, connect links and token paste. A collision
+   asks for a new auth URL, at most three times.
+5. **Page tokens:**
+   - Pages no longer carry their `access_token` back to the browser, on any connect. The saved page
+     is looked up again server-side, as before.
+   - The pasted token's one-time state goes through the tab's `sessionStorage`, not the address.
+   - Page selection was already server-side (the stored login token).
+6. **Instagram Login and Threads** still read install-wide keys
+   (`INSTAGRAM_APP_*`, `THREADS_APP_*`):
+   - they are off (never listed, never connected) through a generic provider field,
+     `installWideKeys`;
+   - the backend and orchestrator refuse to start when one of those variables is set;
+   - they come back once they move to workspace keys (milestone 5).
+- **End-to-end test:** a real Nest app (testing module, DI, the auth → keys middleware order, the
+  global PoliciesGuard) with two workspaces. Each gets its own app in the connect URL, lists show no
+  secret, and a USER gets 403 on all four routes. Vitest compiles the project with SWC so Nest's
+  decorator metadata is kept.
+
+### Later (M2 or after), from the same review, no change now
+- `enc:v1:` has no associated data (AAD): someone who can write the database could swap one
+  workspace's encrypted secret for another's. Bind the value to workspace and key set.
+- Channel tokens, app secrets and the short-lived pasted tokens in Redis use the same encryption
+  key. Consider a separate key per kind.
+- Meta automation webhooks are always refused while they carry no workspace. Routing them per app
+  is milestone 2+.

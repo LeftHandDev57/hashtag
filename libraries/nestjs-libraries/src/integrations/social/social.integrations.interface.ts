@@ -205,6 +205,11 @@ export interface SocialProvider
   // (getProviderAppKeys(appCredentials.id)), providers of the same network
   // share them. configId: the network has a login configuration id.
   appCredentials?: { id: string; name: string; configId?: boolean };
+  // haSHtag: the environment variables of an install-wide app this provider
+  // still reads. haSHtag uses no install-wide app keys, so such a provider is
+  // off (never listed or connected) and the app refuses to start when one of
+  // them is set.
+  installWideKeys?: string[];
   refreshWait?: boolean;
   // A token rejected by finalizePost means its mutation did not run (it makes
   // one mutating call): the post activity then refreshes the token and repeats

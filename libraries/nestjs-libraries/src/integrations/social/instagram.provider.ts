@@ -23,6 +23,7 @@ import { Integration } from '@prisma/client';
 import {
   findProviderAppKeys,
   getProviderAppKeys,
+  withProviderAppKeys,
 } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import {
@@ -1840,9 +1841,15 @@ export class InstagramProvider
     appId?: string
   ) {
     const [accessToken] = integration.token.split('___');
-    // Instagram Login passes its own app, Facebook Login uses the workspace's
+    // Instagram Login passes its own app, Facebook Login uses the app of the
+    // channel's own workspace (the orchestrator resubscribes outside of any
+    // request)
     if (!appId && type === 'graph.facebook.com') {
-      appId = (await getProviderAppKeys(this.appCredentials.id)).clientId;
+      appId = (
+        await withProviderAppKeys(integration.organizationId, () =>
+          getProviderAppKeys(this.appCredentials.id)
+        )
+      ).clientId;
     }
 
     // installs the app on the account (the page for Facebook Login), the

@@ -10,7 +10,10 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import {
+  ioRedis,
+  reserveConnectState,
+} from '@gitroom/nestjs-libraries/redis/redis.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -89,8 +92,11 @@ export class IntegrationsController {
       );
     }
 
-    const state = makeSecureId(16);
-    await ioRedis.set(`organization:${state}`, org.id, 'EX', 600);
+    const { state } = await reserveConnectState(
+      org.id,
+      async () => ({ state: makeSecureId(16) }),
+      600
+    );
     await ioRedis.set(`login:${state}`, makeSecureId(10), 'EX', 600);
     await ioRedis.set(`provider:${state}`, integration, 'EX', 600);
     await ioRedis.set(
@@ -334,8 +340,10 @@ export class IntegrationsController {
           }
         : undefined;
 
-      const { codeVerifier, state, url } =
-        await integrationProvider.generateAuthUrl(getExternalUrl);
+      const { codeVerifier, state, url } = await reserveConnectState(
+        org.id,
+        () => integrationProvider.generateAuthUrl(getExternalUrl)
+      );
 
       if (refresh) {
         await ioRedis.set(`refresh:${state}`, refresh, 'EX', 3600);
@@ -349,7 +357,6 @@ export class IntegrationsController {
         await ioRedis.set(`redirect:${state}`, redirectUrl, 'EX', 3600);
       }
 
-      await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(
         `provider:${state}`,

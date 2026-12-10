@@ -54,7 +54,10 @@ import { PostValidationException } from '@gitroom/backend/api/routes/posts.valid
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { SuperAdminGuard } from '@gitroom/backend/services/auth/super.admin.guard';
 import { timer } from '@gitroom/helpers/utils/timer';
-import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import {
+  ioRedis,
+  reserveConnectState,
+} from '@gitroom/nestjs-libraries/redis/redis.service';
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { GetOrgActivityDto } from '@gitroom/nestjs-libraries/dtos/analytics/get.org.activity.dto';
@@ -381,8 +384,10 @@ export class PublicIntegrationsController {
     }
 
     try {
-      const { codeVerifier, state, url } =
-        await integrationProvider.generateAuthUrl();
+      const { codeVerifier, state, url } = await reserveConnectState(
+        org.id,
+        () => integrationProvider.generateAuthUrl()
+      );
 
       if (refresh) {
         // The callback matches the channel by its provider account id, while
@@ -399,7 +404,6 @@ export class PublicIntegrationsController {
         );
       }
 
-      await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(
         `provider:${state}`,

@@ -82,7 +82,11 @@ export class NoAuthIntegrationsController {
     // the provider under the state: a state only connects that provider, and
     // credential providers (which don't use the verifier) still need it, so
     // their state can't be reused once it connected a channel
-    const storedVerifier = await ioRedis.get(`login:${body.state}`);
+    // haSHtag: taken in one step (GETDEL), so two requests with the same
+    // state can't both connect; a credential provider keeps it (see below)
+    const storedVerifier = integrationProvider.customFields
+      ? await ioRedis.get(`login:${body.state}`)
+      : await ioRedis.getdel(`login:${body.state}`);
     const stateProvider = await ioRedis.get(`provider:${body.state}`);
     const getCodeVerifier = integrationProvider.customFields
       ? 'none'
@@ -127,11 +131,8 @@ export class NoAuthIntegrationsController {
     // haSHtag: a token a workspace admin pasted instead of the OAuth dialog
     // (POST /integrations/social/:integration/token), used once
     const pasted = integrationProvider.authenticateWithToken
-      ? await ioRedis.get(`pasted:${body.state}`)
+      ? await ioRedis.getdel(`pasted:${body.state}`)
       : null;
-    if (pasted) {
-      await ioRedis.del(`pasted:${body.state}`);
-    }
     const pastedToken = pasted
       ? await this._encryptionService.decrypt(pasted)
       : null;
@@ -478,7 +479,9 @@ export class NoAuthIntegrationsController {
     return {
       ...safeIntegration,
       onboarding: onboarding === 'true',
-      pages,
+      // haSHtag: a page's own access token stays on the server; the saved page
+      // is looked up again with the stored login token
+      pages: pages.map(({ access_token: _accessToken, ...page }: any) => page),
       ...(multiAdd ? { multiAdd: true, maxNew } : {}),
       ...(returnURL ? { returnURL } : {}),
       ...(extensionToken ? { extensionToken } : {}),

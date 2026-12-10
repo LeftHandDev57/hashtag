@@ -174,6 +174,28 @@ describe('Meta providers read the workspace app keys', () => {
     });
   }
 
+  it("subscribes a channel to automations with its own workspace's app, from anywhere", async () => {
+    const used: string[] = [];
+    const spy = vi
+      .spyOn(FacebookProvider, 'metaSubscribe')
+      .mockImplementation(async (_fetch: any, _type: any, _token: any, appId: any) => {
+        used.push(String(appId));
+        return undefined as any;
+      });
+    const channelOfB = { organizationId: 'org-b', token: TOKEN } as any;
+    for (const provider of providers) {
+      // the orchestrator: no request around it
+      await provider.subscribeToAutomations!(channelOfB);
+      // a caller inside workspace A's request still uses B's app for B's page
+      await withProviderAppKeys('org-a', () =>
+        provider.subscribeToAutomations!(channelOfB)
+      );
+    }
+    spy.mockRestore();
+    expect(used.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(used)).toEqual(new Set(['2002']));
+  });
+
   it("asks Meta about granted scopes with the channel's own workspace app only", async () => {
     debug = { is_valid: true, app_id: '1001', scopes: ['a', 'b'] };
     expect(await FacebookProvider.metaGrantedScopes(TOKEN)).toBeUndefined();

@@ -22,6 +22,7 @@ import {
   findProviderAppKeys,
   getProviderAppKeys,
   ProviderAppKeys,
+  withProviderAppKeys,
 } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import {
   FacebookDto,
@@ -1742,8 +1743,13 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return [...comments, ...FacebookProvider.metaMessageEvents(payload)];
   }
 
+  // haSHtag: always with the app keys of the channel's own workspace (the
+  // orchestrator resubscribes outside of any request)
   async subscribeToAutomations(integration: Integration) {
-    const { clientId } = await getProviderAppKeys(this.appCredentials.id);
+    const { clientId } = await withProviderAppKeys(
+      integration.organizationId,
+      () => getProviderAppKeys(this.appCredentials.id)
+    );
     const subscribe = (fields: string[]) =>
       FacebookProvider.metaSubscribe(
         this.fetch.bind(this),

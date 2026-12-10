@@ -29,6 +29,10 @@ export class ProviderCredentialRepository {
     });
   }
 
+  // Race-safe: an update first, so a missing secret never creates a row
+  // (the row can be removed between the service's check and this write), and
+  // a create that loses a race against another create updates instead.
+  // false: there is no row and no secret to create one with.
   async upsertCredentials(
     organizationId: string,
     credentials: string,
@@ -36,22 +40,36 @@ export class ProviderCredentialRepository {
     values: { clientId: string; clientSecret?: string; configId: string | null }
   ) {
     const { clientSecret, ...rest } = values;
-    await this._providerCredential.model.providerCredential.upsert({
-      where: { organizationId_credentials: { organizationId, credentials } },
-      update: {
-        ...rest,
-        ...(clientSecret ? { clientSecret } : {}),
-        updatedById,
-      },
-      create: {
-        organizationId,
-        credentials,
-        updatedById,
-        ...rest,
-        clientSecret: clientSecret!,
-      },
-      select: { id: true },
-    });
+    const data = {
+      ...rest,
+      ...(clientSecret ? { clientSecret } : {}),
+      updatedById,
+    };
+    const update = () =>
+      this._providerCredential.model.providerCredential.updateMany({
+        where: { organizationId, credentials },
+        data,
+      });
+
+    if ((await update()).count) {
+      return true;
+    }
+    if (!clientSecret) {
+      return false;
+    }
+
+    try {
+      await this._providerCredential.model.providerCredential.create({
+        data: { organizationId, credentials, ...data, clientSecret },
+        select: { id: true },
+      });
+      return true;
+    } catch (err: any) {
+      if (err?.code !== 'P2002') {
+        throw err;
+      }
+      return (await update()).count > 0;
+    }
   }
 
   async deleteCredentials(organizationId: string, credentials: string) {

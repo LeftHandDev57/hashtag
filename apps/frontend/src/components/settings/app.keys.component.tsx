@@ -32,6 +32,8 @@ interface AppKeysResponse {
   saved: SavedKeys[];
 }
 
+export const PASTED_STATE = 'hashtag-pasted-state';
+
 export const useAppKeys = () => {
   const fetch = useFetch();
   const load = useCallback(async () => {
@@ -128,12 +130,19 @@ const AppKeysBox: FC<{
     }
     const { state } = await response.json();
     setToken('');
-    // the regular connect page checks the token and saves the channel
-    window.location.assign(
-      `/integrations/social/${tokenProvider}?state=${encodeURIComponent(
-        state
-      )}&code=pasted`
-    );
+    // the regular connect page checks the token and saves the channel; its
+    // one-time state goes through this tab's storage, never the address
+    try {
+      sessionStorage.setItem(PASTED_STATE, state);
+    } catch {
+      setBusy(false);
+      toaster.show(
+        t('token_not_accepted', 'The token was not accepted'),
+        'warning'
+      );
+      return;
+    }
+    window.location.assign(`/integrations/social/${tokenProvider}?code=pasted`);
   }, [tokenProvider, token]);
 
   return (

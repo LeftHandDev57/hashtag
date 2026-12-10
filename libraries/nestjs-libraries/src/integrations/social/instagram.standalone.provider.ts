@@ -36,6 +36,8 @@ export class InstagramStandaloneProvider
   implements SocialProvider
 {
   identifier = 'instagram-standalone';
+  // haSHtag: still on install-wide app keys, so it stays off
+  installWideKeys = ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'];
   name = 'Instagram\n(Standalone)';
   // one Instagram webhook callback per Meta app, for both logins
   automationWebhookGroup = 'instagram';

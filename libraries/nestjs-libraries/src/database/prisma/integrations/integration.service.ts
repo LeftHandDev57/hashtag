@@ -15,7 +15,10 @@ import { Integration, Organization } from '@prisma/client';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import dayjs from 'dayjs';
 import { timer } from '@gitroom/helpers/utils/timer';
-import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import {
+  ioRedis,
+  reserveConnectState,
+} from '@gitroom/nestjs-libraries/redis/redis.service';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
 import {
   NotEnoughScopes,
@@ -860,9 +863,10 @@ export class IntegrationService {
     const provider = this._integrationManager.getSocialIntegration(integration);
 
     try {
-      const { codeVerifier, state, url } = await provider.generateAuthUrl();
+      const { codeVerifier, state, url } = await reserveConnectState(org, () =>
+        provider.generateAuthUrl()
+      );
 
-      await ioRedis.set(`organization:${state}`, org, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(`provider:${state}`, provider.identifier, 'EX', 3600);
       if (redirectUrl) {

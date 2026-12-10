@@ -12,6 +12,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import useSWR from 'swr';
+import { PASTED_STATE } from '@gitroom/frontend/components/settings/app.keys.component';
 
 interface TwoStepState {
   integrationId: string;
@@ -123,6 +124,16 @@ export const ContinueIntegration: FC<{
       };
     }
 
+    // haSHtag: the one-time state of a pasted token comes from this tab's
+    // storage (Settings > App keys), not from the address
+    if (searchParams.code === 'pasted' && !searchParams.state) {
+      let state = '';
+      try {
+        state = sessionStorage.getItem(PASTED_STATE) || '';
+      } catch {}
+      return { code: 'pasted', state };
+    }
+
     return searchParams;
   }, []);
 
@@ -135,6 +146,11 @@ export const ContinueIntegration: FC<{
         method: 'POST',
         body: JSON.stringify({ ...modifiedParams, timezone }),
       });
+      if (modifiedParams.code === 'pasted') {
+        try {
+          sessionStorage.removeItem(PASTED_STATE);
+        } catch {}
+      }
 
       // If public endpoint fails with specific errors, try authenticated endpoint
       if (data.status === HttpStatusCode.BadRequest) {
