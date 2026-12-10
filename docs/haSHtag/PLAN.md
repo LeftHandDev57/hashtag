@@ -1,0 +1,226 @@
+# haSHtag fork plan (draft, 2026-12-10)
+
+Status: **plan only, no code.** Base: Postiz `v2.26.2` (`4a398a4`). Each build step and each deploy
+needs the owner's yes. File references are to that tag.
+
+## 0. Why fork
+- Each small business should post through **its own** developer apps: their Meta app, their X
+  account, and so on.
+- Postiz reads app keys from environment variables, **one set per install**
+  (`process.env.FACEBOOK_APP_ID` and similar). Of 36 social providers, 28 read keys this way, about
+  150 reads in all (`libraries/nestjs-libraries/src/integrations/social/*.provider.ts`).
+- One install per client would cost about 1.3–1.8 GiB of memory each, measured on the first install.
+  That doesn't scale, so the keys have to move into the workspace.
+- The first install also found three gaps to close:
+  - generic OIDC sign-in has no PKCE;
+  - one sign-in path skips the `state` check;
+  - Meta's new-style apps can't be connected by unmodified Postiz.
+
+Rules for every change:
+- keep the diff small and in a few places, so a rebase per upstream release stays cheap;
+- add tests next to each change;
+- write each change so it could be offered upstream.
+
+## 1. Per-workspace app keys (the key resolver)
+
+### Data
+New Prisma model, with an additive migration only:
+
+```
+model ProviderCredential {
+  id             String   @id @default(cuid())
+  organizationId String
+  provider       String   // provider identifier, e.g. "instagram", "facebook", "x"
+  clientId       String   // public part (app id / client id)
+  clientSecret   String   // ENCRYPTED, enc:v1:… via the existing EncryptionService
+  extra          String?  // ENCRYPTED JSON: e.g. Meta config_id, a pasted system-user token
+  updatedById    String
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, provider])
+}
+```
+
+- Secrets reuse Postiz 2.26's `EncryptionService` (AES-256-GCM, `ENCRYPTION_PROVIDER` /
+  `ENCRYPTION_KEY`), the same way channel tokens are encrypted today
+  (`libraries/nestjs-libraries/src/services/encryption.service.ts`). No new crypto.
+- `clientSecret` and `extra` are decrypted only inside the resolver, never in a controller.
+
+### One resolver, used everywhere
+- `ProviderKeyResolver.get(organizationId, provider)` returns `{ clientId, clientSecret, extra }`.
+- Order:
+  1. the workspace's own row;
+  2. the install-wide `.env` keys, **only** if `HASHTAG_ENV_KEY_FALLBACK=true` (default off; see §8);
+  3. otherwise **fail closed**: a clear "this workspace has no keys for X" error. It must never fall
+     back to another workspace's keys.
+- Small diff in providers:
+  - Providers are singletons with no workspace context, so the resolver sets the context in an
+    `AsyncLocalStorage` scope: `withProviderKeys(organizationId, fn)`.
+  - Inside providers, `process.env.FACEBOOK_APP_ID` becomes `providerKeys().FACEBOOK_APP_ID`, a
+    mechanical replacement. A lint rule then forbids `process.env.<key name>` in provider files.
+  - `providerKeys()` **throws** if no scope is active. A missed call site fails loudly instead of
+    silently using the env keys.
+- Every place a provider runs must open the scope with the right workspace:
+
+| Entry point | Workspace comes from |
+|---|---|
+| Connect: `generateAuthUrl` (`apps/backend/src/api/routes/integrations.controller.ts`, public API `public.integrations.controller.ts`, `enterprise.controller.ts`) | the signed-in org |
+| OAuth callback `authenticate` | Redis `organization:<state>`, already written at connect time (`integrations.controller.ts:302`). The resolver must use this, never a request parameter |
+| Token refresh (`refresh.integration.service.ts`, orchestrator `refresh.token.workflow.ts` / `integrations.activity.ts`) | `integration.organizationId` |
+| Posting, comments, analytics, dashboard functions (orchestrator `post.activity.ts`, backend dashboard calls) | `integration.organizationId` |
+| Webhooks that check an app secret (e.g. Meta `appsecret` checks around `instagram.provider.ts:1740`) | look up the integration by its external id, then its org. Automations stay off until this is done |
+
+  The orchestrator (Temporal worker) and the backend use the **same** resolver package, so keys are read the same way in both.
+
+### Who can see or change keys (avoiding upstream PR #2501's hole)
+PR #2501 put keys on an **install-wide** screen. Every sign-up is the admin of its own workspace, so
+any user could read and overwrite everyone's keys. Here:
+- Keys belong to one workspace; there is no install-wide key screen in the UI.
+- A new `Sections.PROVIDER_KEYS` permission lets **ADMIN or SUPERADMIN of that workspace** create,
+  replace or delete its keys (`apps/backend/src/services/auth/permissions/`).
+- The API **never returns a secret**. Reads show the provider, client id, the last 4 characters of
+  the secret, who changed it and when.
+- A replaced secret is overwritten; deleting a row disconnects nothing on its own. The UI warns that
+  channels using those keys stop working.
+- Each change writes an audit row (who, workspace, provider, when; never the value).
+- Tests:
+  - USER role gets 403;
+  - an admin of workspace A can't read or change workspace B's keys (by id or by provider);
+  - no response body or log line contains a secret;
+  - the orchestrator refreshes a token with its own workspace's keys;
+  - a missing scope throws.
+
+### Order of networks
+1. **Facebook Pages and Instagram** (the reason for the fork; see §4).
+2. X, LinkedIn, then Google (YouTube, Business Profile).
+3. Others only when a client needs them.
+
+Networks without keys (Bluesky, Mastodon with per-user credentials) are untouched.
+
+## 2. PKCE S256 on generic OIDC sign-in
+- `apps/backend/src/services/auth/providers/oauth.provider.ts` sends no `code_challenge` today, so the
+  identity provider's client had to be set up without PKCE.
+- Change:
+  - `generateLink` makes a 64-byte verifier and stores it in Redis under the `state` value (10 min,
+    single use);
+  - it sends `code_challenge` (S256) and `code_challenge_method=S256`;
+  - `getToken` sends `code_verifier`.
+- Rollout is lock-step. The identity provider refuses a challenge on a client without PKCE, and
+  requires one on a client with it. So:
+  1. deploy the image;
+  2. switch the client to S256 at once;
+  3. if either step fails, roll both back.
+  The switch-over needs a short window when nobody is signing in.
+
+## 3. The `state` gap on the "mobile" path
+- `AuthService.checkExists` (`apps/backend/src/services/auth/auth.service.ts:389`) skips the
+  `state === oauth_state cookie` check whenever the request carries a `redirect_uri`. It exists for
+  the mobile app, which keeps no cookies.
+- Anyone can add that field, so web sign-in can be pushed through the unchecked path: a login-CSRF
+  risk.
+- The GENERIC provider also ignores the posted `redirect_uri` (it always uses `FRONTEND_URL/settings`).
+- Change:
+  - for `GENERIC`, always require the state cookie;
+  - for other providers, take the mobile path only when `MOBILE_APP_SCHEME` is set and the
+    `redirect_uri` exactly matches it;
+  - with PKCE (§2), the code is also tied to the verifier stored for that state.
+- Tests:
+  - a posted `redirect_uri` without the cookie is refused for GENERIC;
+  - the web flow is unchanged.
+
+## 4. Meta: Login for Business, `config_id`, and pasted system-user tokens
+Found on the first install:
+- Meta's newer apps get Facebook Login **for Business** (Instagram's own login isn't offered to new
+  apps).
+- Upstream's Instagram provider opens the classic dialog with a `scope=` list and no `config_id`.
+  Meta refused it with error 100, "Invalid Scopes: instagram_manage_insights".
+- A system-user token from a Login-for-Business configuration **never expires**. That is what a
+  client's onboarding produces.
+
+Two ways in, both per workspace (stored in `ProviderCredential.extra`):
+- **A. `config_id` dialog.**
+  - If the workspace has a `config_id`, the connect URL sends `config_id=` instead of `scope=`.
+    The configuration defines the permissions.
+  - The callback exchanges the code. A system-user token is stored as is: no `fb_exchange_token`,
+    no 59-day expiry, and refresh becomes a no-op.
+  - Granted permissions are checked against what posting needs, not upstream's full scope list.
+- **B. Pasted token.**
+  - A "Paste a system-user token" form, for ADMIN/SUPERADMIN only, in the Instagram and Facebook
+    connect dialogs.
+  - The server checks it with `debug_token`, using the workspace's own app id and secret:
+    - the app id must match;
+    - the token must be valid with no expiry, or report its expiry;
+    - the needed permissions must be present.
+  - Then it lists the Pages and Instagram accounts the token reaches, and the admin picks one.
+  - The token is stored encrypted, like any channel token. It is never echoed back or logged.
+  - It is typed into the page, never into chat, email or a URL.
+- Scopes:
+  - optional ones (insights, comments, messaging) become opt-in per workspace, so a client app
+    without them still connects;
+  - posting needs `instagram_content_publish` (+ `instagram_basic`), and for Pages
+    `pages_manage_posts` / `pages_read_engagement` / `pages_show_list`.
+- Tests against a real test app (owner's "haSHtag test", Live, Standard Access):
+  - connect by `config_id`;
+  - connect by pasted token;
+  - post one photo, then delete it by hand;
+  - a token from another app id is refused.
+
+## 5. Following upstream (security first)
+- Branch `hashtag` = an upstream **release tag** + our commits; `main` mirrors upstream untouched.
+- Watch upstream releases daily (a scheduled check of `gh release list`).
+- **Security releases** (upstream marks them, e.g. v2.26.2 "security update, upgrade now"): rebase
+  and redeploy within **72 hours**. If the rebase is blocked, deploy plain upstream for that release
+  and keep our changes off until they're rebased; the owner chooses.
+- Other releases: rebase at most monthly.
+- Each rebase:
+  - `git rebase --onto vNEW vOLD hashtag` on a branch;
+  - run the full test suite plus our tests (§1–§4);
+  - run a staging install on the NAS with a copy of the database;
+  - check the Prisma migrations apply in order.
+- Keep the diff small:
+  - the resolver lives in a new folder;
+  - provider changes are mechanical (`process.env.X` → `providerKeys().X`), checked by the lint rule
+    in §1.
+- Upstream: apply to contribute (they ask for a CLA). Offer §2 and §3 first, since they're small and
+  general, then the resolver. Every piece upstream takes is a piece we stop rebasing.
+
+## 6. Build and deploy
+- **CI**:
+  - Inherited upstream workflows are disabled on this fork; they would push to upstream's registry.
+  - A new workflow builds on our tags `hashtag-v<upstream>-<n>` (e.g. `hashtag-v2.26.2-1`).
+  - It uses upstream's production Dockerfile (`Dockerfile.dev`, which upstream's own release images
+    use).
+  - It targets `linux/amd64` and pushes `ghcr.io/lefthanddev57/hashtag:<tag>`.
+  - It prints the **digest** and records it in the GitHub release, together with the commit.
+- **NAS**:
+  - The compose file points at `ghcr.io/lefthanddev57/hashtag:<tag>@sha256:<digest>`.
+  - The previous image's digest stays in the deploy notes for rollback.
+  - The rest of the stack (Postgres, Redis, Temporal, Elasticsearch) stays pinned as today.
+- **Before every deploy**:
+  - `pg_dump` of the haSHtag DB **and** the Temporal DB (it holds scheduled posts);
+  - a copy of `.env` (without `ENCRYPTION_KEY`, the stored tokens and app secrets can't be read).
+  - This needs the NAS backup job the owner is deciding on.
+- **Rollback**:
+  - Our migrations are additive, so the previous image runs against the new schema.
+  - Point compose at the previous digest and restart.
+  - Restore the dump only if data is wrong.
+- **AGPL**: the README's "Where the running service's source is" table names the exact tag that is
+  deployed. The app footer also links to that tag.
+
+## 7. Milestones (each a separate owner yes)
+1. Resolver + permissions + the Meta config_id/pasted-token path for Facebook and Instagram.
+   Tested locally with two workspaces and two Meta apps.
+2. PKCE + state fix. Tested locally against a lab identity provider.
+3. CI image build; staging run on the NAS beside the live install, on a database copy.
+4. Production switch, with the PKCE switch-over in the same window.
+5. X and LinkedIn keys, then Google.
+
+## 8. Decisions for the owner
+- **Env fallback** (`HASHTAG_ENV_KEY_FALLBACK`). Off means every workspace must bring its own keys,
+  which is safest and matches "each client owns its apps". On means workspaces without keys use
+  LeftHandDev's own apps, which then need Meta's reviews.
+- **Who types keys in.** The client's own admin, the operator inside the client's workspace, or both.
+  Both are workspace admins, so both are allowed by §1.
+- **Public container image** on GitHub's registry. Fine under the AGPL; the image contains no secrets.
+- **Contribute upstream**: sign the Postiz CLA, yes or no.
