@@ -69,7 +69,12 @@ export class PermissionsService {
       !process.env.STRIPE_PUBLISHABLE_KEY
     ) {
       for (const [action, section] of requestedPermission) {
-        if (section === Sections.ADMIN && !isAdmin) {
+        // without billing every section is open, but admin screens and app
+        // keys stay with the workspace's admins
+        if (
+          (section === Sections.ADMIN || section === Sections.PROVIDER_KEYS) &&
+          !isAdmin
+        ) {
           continue;
         }
         can(action, section);
@@ -147,6 +152,15 @@ export class PermissionsService {
       }
 
       if (section === Sections.ADMIN && isAdmin) {
+        can(action, section);
+        continue;
+      }
+
+      // only the admins of the workspace itself manage its app keys
+      if (
+        section === Sections.PROVIDER_KEYS &&
+        ['ADMIN', 'SUPERADMIN'].includes(permission)
+      ) {
         can(action, section);
         continue;
       }

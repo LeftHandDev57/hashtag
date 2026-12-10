@@ -31,6 +31,7 @@ import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integration
 import { TemporalService } from 'nestjs-temporal-core';
 import { randomBytes } from 'crypto';
 import { ApplicationFailure } from '@temporalio/common';
+import { withProviderAppKeys } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import {
   EncryptionService,
   integrationEncryptedFields,
@@ -206,9 +207,12 @@ export class IntegrationService {
           continue;
         }
 
-        const scopes = await this._integrationManager.getSocialIntegration(
-          full.providerIdentifier
-        ).grantedScopes!(full);
+        // haSHtag: asked with the workspace's own app keys
+        const scopes = await withProviderAppKeys(full.organizationId, () =>
+          this._integrationManager
+            .getSocialIntegration(full.providerIdentifier)
+            .grantedScopes!(full)
+        );
         if (scopes?.length) {
           await this._integrationRepository.fillScopes(org, full.id, scopes);
         }

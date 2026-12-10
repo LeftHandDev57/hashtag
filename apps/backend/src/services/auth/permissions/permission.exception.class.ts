@@ -14,6 +14,8 @@ export enum Sections {
   WEBHOOKS = 'webhooks',
   AUTOMATIONS = 'automations',
   AUTO_POST = 'auto_post',
+  // haSHtag: the workspace's own network app keys
+  PROVIDER_KEYS = 'provider_keys',
 }
 
 export enum AuthorizationActions {

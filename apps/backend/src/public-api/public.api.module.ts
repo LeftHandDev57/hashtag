@@ -11,6 +11,7 @@ import { CodesService } from '@gitroom/nestjs-libraries/services/codes.service';
 import { PublicIntegrationsController } from '@gitroom/backend/public-api/routes/v1/public.integrations.controller';
 import { PublicAuthMiddleware } from '@gitroom/backend/services/auth/public.auth.middleware';
 import { SuperAdminGuard } from '@gitroom/backend/services/auth/super.admin.guard';
+import { ProviderAppKeysMiddleware } from '@gitroom/backend/services/auth/provider.app.keys.middleware';
 
 const authenticatedController = [PublicIntegrationsController];
 @Module({
@@ -33,7 +34,9 @@ const authenticatedController = [PublicIntegrationsController];
 })
 export class PublicApiModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(PublicAuthMiddleware).forRoutes(...authenticatedController);
+    consumer
+      .apply(PublicAuthMiddleware, ProviderAppKeysMiddleware)
+      .forRoutes(...authenticatedController);
   }
 }
 

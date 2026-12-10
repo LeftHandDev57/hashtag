@@ -8,6 +8,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
+import { withProviderAppKeys } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 
 @Injectable()
 export class RefreshIntegrationService {
@@ -22,7 +23,11 @@ export class RefreshIntegrationService {
       integration.providerIdentifier
     );
 
-    const refresh = await this.refreshProcess(integration, socialProvider, cause);
+    // haSHtag: a refresh (backend or orchestrator) uses the app keys of the
+    // channel's own workspace
+    const refresh = await withProviderAppKeys(integration.organizationId, () =>
+      this.refreshProcess(integration, socialProvider, cause)
+    );
 
     if (!refresh) {
       return false as const;
