@@ -137,7 +137,19 @@ const AppKeysBox: FC<{
   }, [tokenProvider, token]);
 
   return (
-    <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[16px]">
+    <div
+      className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[16px]"
+      // the settings popup is one <form>: Enter in a field here must not
+      // submit (and close) the profile form around it
+      onKeyDown={(e) => {
+        if (
+          e.key === 'Enter' &&
+          (e.target as HTMLElement).tagName === 'INPUT'
+        ) {
+          e.preventDefault();
+        }
+      }}
+    >
       <div className="flex flex-col gap-[4px]">
         <div className="text-[14px]">{available.name}</div>
         <div className="text-[12px] text-customColor18">
