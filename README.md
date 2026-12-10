@@ -13,12 +13,11 @@ Postiz is licensed under the **GNU Affero General Public License v3.0**, and so 
 
 | Service | Source |
 |---|---|
-| https://hashtag.lefthanddev.com | Today: **unchanged upstream Postiz v2.26.2** (tag `v2.26.2`, commit `4a398a4`, image `ghcr.io/gitroomhq/postiz-app:v2.26.2`). When a haSHtag build replaces it, this table will name the exact tag of this repository that it was built from. |
+| https://hashtag.lefthanddev.com | Since 2026-12-10: **haSHtag `hashtag-v2.26.2-1`** ([tree](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-1)), image `ghcr.io/lefthanddev57/hashtag:hashtag-v2.26.2-1@sha256:09ca54ca1eedde7d26b2447dc0393a89d6ccee512c62d2e256d051a5d37f644f`. Postiz v2.26.2 plus per-workspace app keys (milestone 1) and PKCE sign-in (milestone 2). Before that: unchanged upstream Postiz v2.26.2. |
 
 ## Branches
 
-- `hashtag` (default): upstream release tag + LeftHandDev's changes. Today it is `v2.26.2` plus this
-  README and the plan.
+- `hashtag` (default): upstream release tag + LeftHandDev's changes (`v2.26.2` plus milestones 1 to 3).
 - `main`: upstream's `main`, untouched.
 
 ## What changes and why
