@@ -2,9 +2,18 @@ import {
   AuthProvider,
   AuthProviderAbstract,
 } from '@gitroom/backend/services/auth/providers.interface';
+import { createHash, randomBytes } from 'crypto';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+
+// the code verifier of a sign-in, as long as its state cookie (10 minutes)
+const PKCE_SECONDS = 600;
+const pkceKey = (state: string) => `pkce:GENERIC:${state}`;
 
 @AuthProvider({ provider: 'GENERIC' })
 export class OauthProvider extends AuthProviderAbstract {
+  // haSHtag: the sign-in of this install, never via the mobile path
+  override alwaysCheckState = true;
+
   private getConfig() {
     const {
       POSTIZ_OAUTH_AUTH_URL,
@@ -36,21 +45,52 @@ export class OauthProvider extends AuthProviderAbstract {
     };
   }
 
-  generateLink(query?: { state?: string }): string {
+  // haSHtag: the identity provider gets a PKCE S256 challenge; the verifier
+  // waits in Redis under the sign-in's state, for as long as the state cookie
+  // lives, and is used once
+  async generateLink(query?: { state?: string }): Promise<string> {
     const { authUrl, clientId, frontendUrl } = this.getConfig();
+    const state = query?.state;
+    if (!state) {
+      throw new Error('Missing state');
+    }
+
+    const verifier = randomBytes(64).toString('base64url');
+    const stored = await ioRedis.set(
+      pkceKey(state),
+      verifier,
+      'EX',
+      PKCE_SECONDS,
+      'NX'
+    );
+    if (stored !== 'OK') {
+      throw new Error('Invalid state');
+    }
+
     const params = new URLSearchParams({
       client_id: clientId,
       scope: 'openid profile email',
       response_type: 'code',
-      state: query?.state || 'login',
+      state,
       redirect_uri: `${frontendUrl}/settings`,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
     });
 
     return `${authUrl}?${params.toString()}`;
   }
 
-  async getToken(code: string, _redirectUri?: string): Promise<string> {
+  async getToken(
+    code: string,
+    _redirectUri?: string,
+    state?: string
+  ): Promise<string> {
     const { tokenUrl, clientId, clientSecret, frontendUrl } = this.getConfig();
+    const verifier = state ? await ioRedis.getdel(pkceKey(state)) : null;
+    if (!verifier) {
+      throw new Error('Invalid state');
+    }
+
     const response = await fetch(`${tokenUrl}`, {
       method: 'POST',
       headers: {
@@ -63,6 +103,7 @@ export class OauthProvider extends AuthProviderAbstract {
         client_secret: clientSecret,
         code,
         redirect_uri: `${frontendUrl}/settings`,
+        code_verifier: verifier,
       }),
     });
 

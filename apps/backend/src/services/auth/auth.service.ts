@@ -16,6 +16,10 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 
+// the only redirect that leads back to the mobile app (GET /auth/oauth-mobile-callback)
+const mobileRedirectUri = () =>
+  `${process.env.NEXT_PUBLIC_BACKEND_URL}/auth/oauth-mobile-callback`;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -386,18 +390,31 @@ export class AuthService {
     stateCookie?: string,
     addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
   ) {
+    const providerInstance = this._providerManager.getProvider(provider);
+
     // the mobile app passes redirect_uri and keeps no cookies, the web flow
-    // never passes it, so the state nonce is only enforced for the web flow
+    // never passes it, so the state nonce is only enforced for the web flow.
+    // haSHtag: the mobile path only runs for an install with a mobile app
+    // (MOBILE_APP_SCHEME) and only for its exact callback, and never for a
+    // provider that always checks the state (the install's own sign-in)
+    const mobile =
+      !providerInstance.alwaysCheckState &&
+      !!process.env.MOBILE_APP_SCHEME &&
+      !!redirectUri &&
+      redirectUri === mobileRedirectUri();
     if (
-      !process.env.NOT_SECURED &&
-      !redirectUri &&
+      (providerInstance.alwaysCheckState || !process.env.NOT_SECURED) &&
+      !mobile &&
       (!state || state !== stateCookie)
     ) {
       throw new Error('Invalid state');
     }
 
-    const providerInstance = this._providerManager.getProvider(provider);
-    const token = await providerInstance.getToken(code, redirectUri);
+    const token = await providerInstance.getToken(
+      code,
+      mobile ? redirectUri : undefined,
+      state
+    );
     const user = await providerInstance.getUser(token);
     if (!user) {
       throw new Error('Invalid user');
