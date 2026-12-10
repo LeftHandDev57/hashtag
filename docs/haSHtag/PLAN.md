@@ -51,7 +51,7 @@ model ProviderCredential {
 - `ProviderKeyResolver.get(organizationId, provider)` returns `{ clientId, clientSecret, extra }`.
 - Order:
   1. the workspace's own row;
-  2. the install-wide `.env` keys, **only** if `HASHTAG_ENV_KEY_FALLBACK=true` (default off; see §8);
+  2. the install-wide `.env` keys, **only** if `HASHTAG_ENV_KEY_FALLBACK=true` (off for LeftHandDev, owner decision, see §8);
   3. otherwise **fail closed**: a clear "this workspace has no keys for X" error. It must never fall
      back to another workspace's keys.
 - Small diff in providers:
@@ -217,10 +217,13 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
 5. X and LinkedIn keys, then Google.
 
 ## 8. Decisions for the owner
-- **Env fallback** (`HASHTAG_ENV_KEY_FALLBACK`). Off means every workspace must bring its own keys,
-  which is safest and matches "each client owns its apps". On means workspaces without keys use
-  LeftHandDev's own apps, which then need Meta's reviews.
-- **Who types keys in.** The client's own admin, the operator inside the client's workspace, or both.
-  Both are workspace admins, so both are allowed by §1.
+Decided (owner, 2026-12-10: "env fallback off, both can enter keys"):
+- **Env fallback: OFF.** `HASHTAG_ENV_KEY_FALLBACK` stays unset. A workspace without its own keys gets the
+  "no keys for X" error and never uses the install-wide ones. The install's `.env` keeps no network app keys.
+- **Who types keys in: both.** The client's own admin and the operator, as an ADMIN member of the
+  client's workspace, can set keys (§1 already allows both). The audit row records which person made
+  each change.
+
+Still open:
 - **Public container image** on GitHub's registry. Fine under the AGPL; the image contains no secrets.
 - **Contribute upstream**: sign the Postiz CLA, yes or no.
