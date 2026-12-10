@@ -12,6 +12,7 @@ import {
 // (organizationId + credentials) as the Prisma one
 const fakePrisma = () => {
   const rows: any[] = [];
+  const hooks: { beforeCreate?: () => Promise<void> } = {};
   const find = (where: any) => {
     const key = where.organizationId_credentials || where;
     return rows.find(
@@ -26,6 +27,7 @@ const fakePrisma = () => {
       : row;
   return {
     rows,
+    hooks,
     model: {
       providerCredential: {
         findUnique: async ({ where, select }: any) => pick(find(where), select),
@@ -48,6 +50,33 @@ const fakePrisma = () => {
           };
           rows.push(added);
           return { id: added.id };
+        },
+        updateMany: async ({ where, data }: any) => {
+          const matching = rows.filter(
+            (r) =>
+              r.organizationId === where.organizationId &&
+              r.credentials === where.credentials
+          );
+          for (const row of matching) {
+            Object.assign(row, data, { updatedAt: new Date() });
+          }
+          return { count: matching.length };
+        },
+        create: async ({ data }: any) => {
+          await hooks.beforeCreate?.();
+          if (find(data)) {
+            throw Object.assign(new Error('Unique constraint failed'), {
+              code: 'P2002',
+            });
+          }
+          rows.push({
+            id: `id-${rows.length}`,
+            configId: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            ...data,
+          });
+          return { id: `id-${rows.length - 1}` };
         },
         deleteMany: async ({ where }: any) => {
           const before = rows.length;
@@ -201,6 +230,48 @@ describe('ProviderCredentialService', () => {
       })
     ).rejects.toMatchObject({ status: 400 });
     expect(prisma.rows).toHaveLength(0);
+  });
+
+  it('does not create a row without a secret when the keys were removed meanwhile', async () => {
+    await service.saveCredentials('org-a', 'user-a', 'facebook', {
+      clientId: '111',
+      clientSecret: SECRET_A,
+    });
+    // the service saw the row, then another request removed it
+    const repository = (service as any)._providerCredentialRepository;
+    const getCredentials = repository.getCredentials.bind(repository);
+    repository.getCredentials = async (...args: any[]) => {
+      const row = await getCredentials(...args);
+      prisma.rows.splice(0, prisma.rows.length);
+      return row;
+    };
+    await expect(
+      service.saveCredentials('org-a', 'user-a', 'facebook', {
+        clientId: '112',
+        clientSecret: '',
+      })
+    ).rejects.toMatchObject({ status: 409 });
+    expect(prisma.rows).toHaveLength(0);
+  });
+
+  it('turns a lost create race into an update', async () => {
+    // another request creates the row between this one's update and create
+    prisma.hooks.beforeCreate = async () => {
+      prisma.hooks.beforeCreate = undefined;
+      await service.saveCredentials('org-a', 'user-other', 'facebook', {
+        clientId: '111',
+        clientSecret: SECRET_B,
+      });
+    };
+    await service.saveCredentials('org-a', 'user-a', 'facebook', {
+      clientId: '222',
+      clientSecret: SECRET_A,
+    });
+    expect(prisma.rows).toHaveLength(1);
+    expect(await service.getAppKeys('org-a', 'facebook')).toMatchObject({
+      clientId: '222',
+      clientSecret: SECRET_A,
+    });
   });
 
   it('refuses to store a secret without encryption', async () => {

@@ -32,8 +32,10 @@ export const setSentryUserContext = (params: {
 // and Sentry records request urls in breadcrumbs, spans, events and logs.
 // A recorded query string can start with the parameter and can be encoded,
 // a token response is JSON, and JSON logged inside an object arrives escaped.
+// haSHtag: clientSecret (a workspace's app secret) and token (a pasted
+// system-user token) are request body fields of the app keys routes
 const secretNames =
-  'access_token|refresh_token|client_secret|fb_exchange_token|input_token|hub\\.verify_token';
+  'access_token|refresh_token|client_secret|clientSecret|token|fb_exchange_token|input_token|hub\\.verify_token';
 const secretParams = new RegExp(
   String.raw`((?:^|[?&\s/#;"]|%3[Ff]|%26)(?:${secretNames})(?:=|%3[Dd]))(?:[^&#\s"'%\\]|%(?!2[36])[0-9A-Fa-f]{2})*`,
   'gi'
@@ -164,6 +166,16 @@ const scrubbed = <T>(value: T): T => {
   }
 };
 
+// haSHtag: the bodies of the routes that carry a workspace's app secret or a
+// pasted token are never recorded, whatever the scrubber would catch
+const secretBodyRoutes = [
+  /\/provider-credentials(?:[/?#]|$)/,
+  /\/integrations\/social\/[^/?#]+\/token(?:[?#]|$)/,
+  /\/integrations\/social-connect\//,
+];
+export const ignoreSecretRequestBody = (url: string) =>
+  secretBodyRoutes.some((route) => route.test(String(url || '')));
+
 // the hooks every recorded url, log and event goes through before sending
 export const sentryScrubHooks = {
   beforeBreadcrumb: (breadcrumb: any) => scrubbed(breadcrumb),
@@ -198,6 +210,9 @@ export const initializeSentry = (appName: string, allowLogs = false) => {
       integrations: [
         // Add our Profiling integration
         nodeProfilingIntegration(),
+        Sentry.httpIntegration({
+          ignoreIncomingRequestBody: (url) => ignoreSecretRequestBody(url),
+        }),
         Sentry.consoleLoggingIntegration({
           levels: ['log', 'info', 'warn', 'error', 'debug', 'assert', 'trace'],
         }),

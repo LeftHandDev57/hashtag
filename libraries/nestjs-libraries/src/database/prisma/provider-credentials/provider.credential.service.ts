@@ -84,7 +84,7 @@ export class ProviderCredentialService implements OnModuleInit {
       throw new HttpException('The app secret is required', 400);
     }
 
-    await this._providerCredentialRepository.upsertCredentials(
+    const saved = await this._providerCredentialRepository.upsertCredentials(
       organizationId,
       credentials,
       userId,
@@ -96,6 +96,13 @@ export class ProviderCredentialService implements OnModuleInit {
         configId: body.configId || null,
       }
     );
+    // removed meanwhile: an empty secret has nothing left to keep
+    if (!saved) {
+      throw new HttpException(
+        'These app keys were removed meanwhile, enter the app secret again',
+        409
+      );
+    }
 
     // who changed which keys, never the values
     console.log(
