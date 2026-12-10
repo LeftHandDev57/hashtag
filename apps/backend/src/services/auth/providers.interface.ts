@@ -1,8 +1,17 @@
 import { Injectable } from '@nestjs/common';
 
 export abstract class AuthProviderAbstract {
+  // haSHtag: the state cookie is always required for this provider, also with
+  // a redirect_uri in the body (the mobile path) and with NOT_SECURED
+  alwaysCheckState?: boolean;
   abstract generateLink(query?: any): Promise<string> | string;
-  abstract getToken(code: string, redirectUri?: string): Promise<string>;
+  // state: the one of the sign-in that started it (PKCE providers find their
+  // code verifier with it)
+  abstract getToken(
+    code: string,
+    redirectUri?: string,
+    state?: string
+  ): Promise<string>;
   abstract getUser(
     providerToken: string
   ): Promise<{ email: string; id: string }> | false;

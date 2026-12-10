@@ -306,3 +306,43 @@ Code and tests only. No image, nothing deployed. Where it differs from the plan 
   key. Consider a separate key per kind.
 - Meta automation webhooks are always refused while they carry no workspace. Routing them per app
   is milestone 2+.
+
+## Milestone 2 as built (2026-12-10): PKCE S256 and the state gap
+Code and tests only (branch `oidc-pkce`). No image, nothing deployed, the identity provider unchanged.
+
+**PKCE on the generic OIDC sign-in** (`apps/backend/src/services/auth/providers/oauth.provider.ts`):
+- `generateLink` makes a 64-byte verifier and keeps it in Redis as `pkce:GENERIC:<state>`. It is
+  claimed with SET NX and expires after 600 s, the lifetime of the `oauth_state` cookie. The link
+  sends `code_challenge` (S256) and `code_challenge_method=S256`.
+- `getToken` takes the verifier with GETDEL (single use) and sends it as `code_verifier`. A code
+  without its state, or with a state that has no verifier, is refused before any token request.
+- `AuthProviderAbstract.getToken` gained an optional `state` argument. The other providers ignore it.
+
+**The state gap** (`AuthService.checkExists`):
+- A provider can say it always needs the state cookie (`alwaysCheckState`). The generic OIDC
+  provider does, so a `redirect_uri` in the body and `NOT_SECURED` no longer skip the check for it.
+- For the other providers, the mobile path (no cookie) now runs only when the install has a mobile
+  app (`MOBILE_APP_SCHEME` set) and the body's `redirect_uri` is exactly this install's
+  `<NEXT_PUBLIC_BACKEND_URL>/auth/oauth-mobile-callback`. That is the only redirect that leads to the
+  app's scheme. The scheme itself is never sent as a `redirect_uri`, so comparing against it would
+  break the mobile app. Any other `redirect_uri` needs the cookie, as the web flow always did.
+- `redirect_uri` is passed to the token request only on the mobile path.
+
+**Not done: empty workspaces.** Every new LeftHandDev sign-in still gets its own empty workspace,
+even when invited into another one. Avoiding that needs a user-only create (upstream only has
+`createOrgAndUser`) and a change to the sign-up screen, so it is noted for a later milestone.
+
+**Deploy switch-over (milestone 4, one window, both or neither):**
+- The identity provider refuses a `code_challenge` for a client without PKCE
+  ("'code_challenge' not enabled for this client"). It requires one for a client with S256.
+- So the Rauthy client `hashtag` changes to `challenges: ["S256"]` in the same maintenance window as
+  the switch from upstream Postiz to the haSHtag image:
+  1. Announce a short window; nobody signs in.
+  2. Switch the NAS compose image to the haSHtag digest and restart `postiz`.
+  3. At once, set the Rauthy client's challenges to S256.
+  4. Owner signs in with LeftHandDev; check that the authorize request carries `code_challenge`
+     and that a sign-in without the state cookie is refused.
+  5. If either step fails, roll back both: the previous image digest, and the client's challenges
+     back to none.
+- LeftHandDev's branded sign-in page already passes the challenge through (LHD PR #4 sends
+  `code_challenge_method` only with a challenge), so no change is needed there.

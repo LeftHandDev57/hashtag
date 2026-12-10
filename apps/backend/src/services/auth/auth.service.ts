@@ -19,6 +19,10 @@ import { isDisposableEmailDomain } from 'disposable-email-domains-js';
 import { isFakeDomain } from 'fakefilter';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 
+// the only redirect that leads back to the mobile app (GET /auth/oauth-mobile-callback)
+const mobileRedirectUri = () =>
+  `${process.env.NEXT_PUBLIC_BACKEND_URL}/auth/oauth-mobile-callback`;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -551,20 +555,32 @@ export class AuthService {
     stateCookie?: string,
     addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
   ) {
-    // the mobile app keeps no cookies and passes the backend's mobile callback
-    // as redirect_uri, the web flow never passes one, so the state nonce is
-    // enforced for everything but that callback
+    const providerInstance = this._providerManager.getProvider(provider);
+
+    // the mobile app passes redirect_uri and keeps no cookies, the web flow
+    // never passes it, so the state nonce is only enforced for the web flow.
+    // haSHtag: the mobile path only runs for an install with a mobile app
+    // (MOBILE_APP_SCHEME) and only for its exact callback, and never for a
+    // provider that always checks the state (the install's own sign-in)
+    const mobile =
+      !providerInstance.alwaysCheckState &&
+      !!process.env.MOBILE_APP_SCHEME &&
+      !!redirectUri &&
+      redirectUri === mobileRedirectUri();
     if (
-      !process.env.NOT_SECURED &&
-      !redirectUri?.endsWith('/auth/oauth-mobile-callback') &&
+      (providerInstance.alwaysCheckState || !process.env.NOT_SECURED) &&
+      !mobile &&
       (!state || state !== stateCookie)
     ) {
       // the callback opened in another browser, or too late
       throw new HttpException('Sign-in expired, please sign in again', 400);
     }
 
-    const providerInstance = this._providerManager.getProvider(provider);
-    const token = await providerInstance.getToken(code, redirectUri);
+    const token = await providerInstance.getToken(
+      code,
+      mobile ? redirectUri : undefined,
+      state
+    );
     const user = !!token && (await providerInstance.getUser(token));
     if (!user || !user.id) {
       throw new HttpException('Sign-in expired, please sign in again', 400);
