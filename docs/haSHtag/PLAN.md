@@ -182,8 +182,8 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
   - the resolver lives in a new folder;
   - provider changes are mechanical (`process.env.X` → `providerKeys().X`), checked by the lint rule
     in §1.
-- Upstream: apply to contribute (they ask for a CLA). Offer §2 and §3 first, since they're small and
-  general, then the resolver. Every piece upstream takes is a piece we stop rebasing.
+- No upstream contributions (owner, 2026-12-10: no Postiz CLA, "we forked it for our own purposes").
+  The fork stays a public AGPL fork that we rebase ourselves.
 
 ## 6. Build and deploy
 - **CI**:
@@ -211,6 +211,7 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
 ## 7. Milestones (each a separate owner yes)
 1. Resolver + permissions + the Meta config_id/pasted-token path for Facebook and Instagram.
    Tested locally with two workspaces and two Meta apps.
+   **Built (branch `key-resolver`), see "Milestone 1 as built" below.**
 2. PKCE + state fix. Tested locally against a lab identity provider.
 3. CI image build; staging run on the NAS beside the live install, on a database copy.
 4. Production switch, with the PKCE switch-over in the same window.
@@ -224,6 +225,33 @@ Decided (owner, 2026-12-10: "env fallback off, both can enter keys"):
   client's workspace, can set keys (§1 already allows both). The audit row records which person made
   each change.
 
-Still open:
-- **Public container image** on GitHub's registry. Fine under the AGPL; the image contains no secrets.
-- **Contribute upstream**: sign the Postiz CLA, yes or no.
+Also decided (owner, 2026-12-10):
+- **Public container image** on GitHub's registry: yes, from milestone 3.
+- **Postiz CLA / contributing upstream**: no.
+
+## Milestone 1 as built (2026-12-10)
+Code and tests only. No image, nothing deployed. Where it differs from the plan above:
+- **Table:** `ProviderCredential` keeps `configId` as a plain column (it isn't a secret). Only
+  `clientSecret` is encrypted, and there is no `extra` column yet.
+- **Audit:** each save or removal writes a log line (workspace, key set, user; never a value), and
+  the row keeps `updatedById`. There is no separate audit table.
+- **No fallback code path at all:** `HASHTAG_ENV_KEY_FALLBACK` doesn't exist. Facebook Pages and
+  Instagram no longer read `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` anywhere.
+- **Scope:**
+  - Signed-in requests (web and public API) run in the request's workspace, through a middleware
+    after the auth middlewares.
+  - The OAuth callback, connect links and page selection run in the workspace stored with the
+    state.
+  - Token refresh and the granted-scopes check run in the channel's workspace.
+  - Anything else gets no keys and fails closed.
+- **Meta automations (webhooks):** refused, because a webhook carries no workspace. Routing them
+  per app is later work.
+- **Other networks** (X, LinkedIn, Google, …) still read upstream's install-wide env keys. We set
+  none of them, so they can't connect until milestone 5 moves them to workspace keys.
+- **Pasted token:**
+  - `POST /integrations/social/:integration/token` (workspace ADMIN or SUPERADMIN) stores it
+    encrypted in Redis for 10 minutes under a one-time state.
+  - The regular `social-connect` then calls the provider's `authenticateWithToken`, which checks
+    it with `debug_token` against the workspace's own app.
+  - From there the usual page selection and save run.
+- **Tests:** `pnpm run test:hashtag` (Vitest, no database or network).

@@ -28,6 +28,8 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import { withProviderAppKeys } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
+import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -37,7 +39,8 @@ export class NoAuthIntegrationsController {
     private _integrationService: IntegrationService,
     private _refreshIntegrationService: RefreshIntegrationService,
     private _organizationService: OrganizationService,
-    private _permissionsService: PermissionsService
+    private _permissionsService: PermissionsService,
+    private _encryptionService: EncryptionService
   ) {}
 
   @Get('/')
@@ -51,6 +54,18 @@ export class NoAuthIntegrationsController {
   async connectSocialMedia(
     @Param('integration') integration: string,
     @Body() body: ConnectIntegrationDto
+  ) {
+    // haSHtag: the provider uses the app keys of the workspace that started
+    // this connection (stored with the state), never the environment's
+    const organization = await ioRedis.get(`organization:${body?.state}`);
+    return withProviderAppKeys(organization || '', () =>
+      this._connectSocialMedia(integration, body)
+    );
+  }
+
+  private async _connectSocialMedia(
+    integration: string,
+    body: ConnectIntegrationDto
   ) {
     if (
       !this._integrationManager
@@ -109,6 +124,18 @@ export class NoAuthIntegrationsController {
       await ioRedis.del(`onboarding:${body.state}`);
     }
 
+    // haSHtag: a token a workspace admin pasted instead of the OAuth dialog
+    // (POST /integrations/social/:integration/token), used once
+    const pasted = integrationProvider.authenticateWithToken
+      ? await ioRedis.get(`pasted:${body.state}`)
+      : null;
+    if (pasted) {
+      await ioRedis.del(`pasted:${body.state}`);
+    }
+    const pastedToken = pasted
+      ? await this._encryptionService.decrypt(pasted)
+      : null;
+
     // the login that did a reconnect, the channel's root moves to it
     let reconnectedBy: string | undefined;
 
@@ -126,14 +153,16 @@ export class NoAuthIntegrationsController {
       // eslint-disable-next-line no-async-promise-executor
     } = await new Promise<AuthTokenDetails>(async (res) => {
       try {
-        const auth = await integrationProvider.authenticate(
-          {
-            code: body.code,
-            codeVerifier: getCodeVerifier,
-            refresh: body.refresh,
-          },
-          details ? JSON.parse(details) : undefined
-        );
+        const auth = pastedToken
+          ? await integrationProvider.authenticateWithToken!(pastedToken)
+          : await integrationProvider.authenticate(
+              {
+                code: body.code,
+                codeVerifier: getCodeVerifier,
+                refresh: body.refresh,
+              },
+              details ? JSON.parse(details) : undefined
+            );
 
         if (typeof auth === 'string') {
           return res({
@@ -472,6 +501,14 @@ export class NoAuthIntegrationsController {
 
     const org = await this._organizationService.getOrgById(organization);
 
+    return withProviderAppKeys(org.id, () => this._saveProviderPage(org, id, body));
+  }
+
+  private async _saveProviderPage(
+    org: { id: string; createdAt: Date },
+    id: string,
+    body: any
+  ) {
     if (Array.isArray(body.pages)) {
       if (await ioRedis.get(`singlePage:${body.state}`)) {
         throw new HttpException('Invalid request', 400);
@@ -529,7 +566,9 @@ export class NoAuthIntegrationsController {
       );
     }
 
-    return this._integrationService.startConnectLink(token);
+    return withProviderAppKeys(org.id, () =>
+      this._integrationService.startConnectLink(token)
+    );
   }
 
   @Post('/extension-refresh')

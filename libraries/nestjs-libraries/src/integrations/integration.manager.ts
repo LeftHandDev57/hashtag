@@ -280,6 +280,43 @@ export class IntegrationManager {
       )
       .map((p) => p.identifier);
   }
+  // haSHtag: the app keys a workspace can bring, one entry per key set with
+  // the allowed providers that use it
+  getAppCredentialsList() {
+    const allowed = this.getAllowedSocialsIntegrations();
+    const list = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        configId: boolean;
+        providers: { identifier: string; name: string; tokenPaste: boolean }[];
+      }
+    >();
+
+    for (const provider of socialIntegrationList) {
+      if (!provider.appCredentials || !allowed.includes(provider.identifier)) {
+        continue;
+      }
+
+      const { id, name, configId } = provider.appCredentials;
+      const entry = list.get(id) || {
+        id,
+        name,
+        configId: !!configId,
+        providers: [],
+      };
+      entry.providers.push({
+        identifier: provider.identifier,
+        name: provider.name,
+        tokenPaste: !!provider.authenticateWithToken,
+      });
+      list.set(id, entry);
+    }
+
+    return [...list.values()];
+  }
+
   getSocialIntegration(integration: string): SocialProvider {
     return socialIntegrationList.find((i) => i.identifier === integration)!;
   }

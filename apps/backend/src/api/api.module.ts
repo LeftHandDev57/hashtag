@@ -57,9 +57,12 @@ import { FarcasterProvider } from '@gitroom/backend/services/auth/providers/farc
 import { WalletProvider } from '@gitroom/backend/services/auth/providers/wallet.provider';
 import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.provider';
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
+import { ProviderAppKeysMiddleware } from '@gitroom/backend/services/auth/provider.app.keys.middleware';
+import { ProviderCredentialsController } from '@gitroom/backend/api/routes/provider.credentials.controller';
 
 const authenticatedController = [
   UsersController,
+  ProviderCredentialsController,
   AnalyticsController,
   IntegrationsController,
   SettingsController,
@@ -134,7 +137,9 @@ const authenticatedController = [
 })
 export class ApiModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(AuthMiddleware).forRoutes(...authenticatedController);
+    consumer
+      .apply(AuthMiddleware, ProviderAppKeysMiddleware)
+      .forRoutes(...authenticatedController);
     consumer.apply(UploadWidgetAuthMiddleware).forRoutes(MediaWidgetController);
     consumer
       .apply(ClippingWidgetAuthMiddleware)

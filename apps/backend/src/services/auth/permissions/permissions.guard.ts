@@ -1,4 +1,9 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
   AppAbility,
@@ -10,7 +15,10 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { Organization } from '@prisma/client';
 import { Request } from 'express';
-import { SubscriptionException } from './permission.exception.class';
+import {
+  Sections,
+  SubscriptionException,
+} from './permission.exception.class';
 
 @Injectable()
 export class PoliciesGuard implements CanActivate {
@@ -52,6 +60,13 @@ export class PoliciesGuard implements CanActivate {
     const item = policyHandlers.find(
       (handler) => !this.execPolicyHandler(handler, ability)
     );
+
+    // a role, not a plan: not a payment question
+    if (item?.[1] === Sections.PROVIDER_KEYS) {
+      throw new ForbiddenException(
+        'Only an admin of this workspace can manage its app keys'
+      );
+    }
 
     if (item) {
       throw new SubscriptionException({
