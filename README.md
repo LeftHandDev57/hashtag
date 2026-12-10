@@ -25,7 +25,7 @@ Postiz is licensed under the **GNU Affero General Public License v3.0**, and so 
 Postiz reads each network's app keys (Meta, X, LinkedIn, Google, …) from environment variables, one set
 per install. haSHtag lets **each workspace use its own app keys**, so every client posts through an app
 they own. It also tightens sign-in for a self-hosted install that only signs people in with
-LeftHandDev. Nothing is built yet. The plan is in [docs/haSHtag/PLAN.md](docs/haSHtag/PLAN.md).
+LeftHandDev. Built so far: per-workspace Meta app keys and PKCE sign-in, running on hashtag.lefthanddev.com since 2026-12-10. The plan and what is built are in [docs/haSHtag/PLAN.md](docs/haSHtag/PLAN.md).
 
 Changes are kept small and grouped so they can be offered back to Postiz.
 
