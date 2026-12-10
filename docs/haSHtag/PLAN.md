@@ -375,3 +375,19 @@ even when invited into another one. Avoiding that needs a user-only create (upst
 - **NOT_SECURED (note only):** in a cross-origin development setup (frontend and backend on
   different sites) a SameSite=Lax binding cookie may not reach the backend's exchange call.
   haSHtag runs same-origin over https, so this only matters for local development across sites.
+
+## Milestone 3 as built (2026-12-10): the image, and staging on the NAS
+**Image:**
+- `.github/workflows/hashtag-image.yml` runs on a `hashtag-v<postiz>-<n>` tag (or a manual run naming one).
+- It builds `Dockerfile.dev` (upstream's release Dockerfile) for linux/amd64 and pushes `ghcr.io/lefthanddev57/hashtag:<tag>` with OCI labels: source, revision, version, AGPL-3.0.
+- It writes the digest to the job summary and to a GitHub release of that tag. Deploys pin `<image>:<tag>@<digest>`.
+- The actions are pinned by commit SHA. The repository allows only GitHub-owned and `docker/*` actions.
+- Every inherited upstream workflow is disabled on this fork, and must stay so after a rebase: they push to upstream's registry and react to any tag.
+- The image is public (owner's decision). It holds the code of the tag and no secrets: configuration comes from the environment at run time.
+
+**Staging (NAS):** compose project `hashtag-staging`, beside the live `hashtag` and sharing nothing with it:
+- its own Postgres (a restored `pg_dump` of the live database), Redis, Temporal and Elasticsearch, all fresh;
+- its own keys (`JWT_SECRET`, `ENCRYPTION_KEY`), so the copy can't read live's encrypted values;
+- a Caddy sidecar with an internal TLS certificate, bound to 127.0.0.1 on the NAS and reached over an SSH tunnel; it strips the cookie Domain like the live proxy;
+- sign-in through a separate identity-provider client with PKCE S256 and its own group;
+- no network keys and no posts.

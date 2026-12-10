@@ -1,0 +1,89 @@
+# haSHtag: builds the image of a release tag (hashtag-v<postiz version>-<n>)
+# and publishes it to ghcr.io/lefthanddev57/hashtag. The deploy pins the image
+# by the digest this run prints (job summary and the GitHub release).
+# The inherited upstream workflows are disabled on this fork.
+name: haSHtag image
+
+on:
+  push:
+    tags:
+      - 'hashtag-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'An existing hashtag-v* tag to build'
+        required: true
+
+permissions:
+  contents: write # the GitHub release with the digest
+  packages: write # ghcr.io/lefthanddev57/hashtag
+
+concurrency:
+  group: hashtag-image-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      IMAGE: ghcr.io/lefthanddev57/hashtag
+    steps:
+      - name: Check the tag
+        run: |
+          case "$TAG" in
+            hashtag-v[0-9]*.[0-9]*.[0-9]*-[0-9]*) ;;
+            *) echo "not a hashtag release tag: $TAG"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.dev
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          build-args: |
+            NEXT_PUBLIC_VERSION=${{ env.TAG }}
+          labels: |
+            org.opencontainers.image.title=haSHtag
+            org.opencontainers.image.description=LeftHandDev's social scheduler, a fork of Postiz
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.TAG }}
+            org.opencontainers.image.licenses=AGPL-3.0
+
+      - name: Record the digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### $IMAGE:$TAG"
+            echo ""
+            echo "- digest: \`$DIGEST\`"
+            echo "- pin: \`$IMAGE:$TAG@$DIGEST\`"
+            echo "- source: https://github.com/$GITHUB_REPOSITORY/tree/$TAG"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'Image: `%s:%s@%s`\n\nSource: https://github.com/%s/tree/%s (AGPL-3.0, a fork of Postiz).\n' \
+            "$IMAGE" "$TAG" "$DIGEST" "$GITHUB_REPOSITORY" "$TAG" > notes.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            && gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --verify-tag
