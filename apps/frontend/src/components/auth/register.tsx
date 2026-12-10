@@ -55,15 +55,24 @@ export function Register() {
     }
   }, []);
   const load = useCallback(async () => {
-    const { token } = await (
-      await fetch(`/auth/oauth/${provider?.toUpperCase() || 'LOCAL'}/exists`, {
+    // haSHtag: an expired, reused or foreign sign-in (or one that can't reach
+    // the server) goes back to the start with a short message instead of an
+    // endless spinner
+    const response = await fetch(
+      `/auth/oauth/${provider?.toUpperCase() || 'LOCAL'}/exists`,
+      {
         method: 'POST',
         body: JSON.stringify({
           code,
           state,
         }),
-      })
-    ).json();
+      }
+    ).catch(() => undefined);
+    if (!response?.ok) {
+      window.location.assign('/auth/login?expired=1');
+      return;
+    }
+    const { token } = await response.json().catch(() => ({}));
     if (token) {
       setCode(token);
       setShow(true);
