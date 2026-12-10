@@ -42,6 +42,12 @@ jobs:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
+      # the commit the image is built from (also on a manual run, where
+      # github.sha is the branch the run was started from, not the tag)
+      - name: Read the tagged commit
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -66,7 +72,7 @@ jobs:
             org.opencontainers.image.title=haSHtag
             org.opencontainers.image.description=LeftHandDev's social scheduler, a fork of Postiz
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
             org.opencontainers.image.version=${{ env.TAG }}
             org.opencontainers.image.licenses=AGPL-3.0
 
@@ -74,13 +80,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST: ${{ steps.build.outputs.digest }}
+          REVISION: ${{ steps.source.outputs.sha }}
         run: |
           {
             echo "### $IMAGE:$TAG"
             echo ""
             echo "- digest: \`$DIGEST\`"
             echo "- pin: \`$IMAGE:$TAG@$DIGEST\`"
-            echo "- source: https://github.com/$GITHUB_REPOSITORY/tree/$TAG"
+            echo "- source: https://github.com/$GITHUB_REPOSITORY/tree/$TAG ($REVISION)"
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'Image: `%s:%s@%s`\n\nSource: https://github.com/%s/tree/%s (AGPL-3.0, a fork of Postiz).\n' \
             "$IMAGE" "$TAG" "$DIGEST" "$GITHUB_REPOSITORY" "$TAG" > notes.md

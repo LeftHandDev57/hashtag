@@ -21,3 +21,5 @@ dist
 .git
 .github
 reports
+# haSHtag: the image carries the AGPL text (/app/LICENSE)
+!LICENSE
