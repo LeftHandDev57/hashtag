@@ -182,8 +182,8 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
   - the resolver lives in a new folder;
   - provider changes are mechanical (`process.env.X` → `providerKeys().X`), checked by the lint rule
     in §1.
-- Upstream: apply to contribute (they ask for a CLA). Offer §2 and §3 first, since they're small and
-  general, then the resolver. Every piece upstream takes is a piece we stop rebasing.
+- No upstream contributions (owner, 2026-12-10: no Postiz CLA, "we forked it for our own purposes").
+  The fork stays a public AGPL fork that we rebase ourselves.
 
 ## 6. Build and deploy
 - **CI**:
@@ -211,6 +211,7 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
 ## 7. Milestones (each a separate owner yes)
 1. Resolver + permissions + the Meta config_id/pasted-token path for Facebook and Instagram.
    Tested locally with two workspaces and two Meta apps.
+   **Built (branch `key-resolver`), see "Milestone 1 as built" below.**
 2. PKCE + state fix. Tested locally against a lab identity provider.
 3. CI image build; staging run on the NAS beside the live install, on a database copy.
 4. Production switch, with the PKCE switch-over in the same window.
@@ -224,6 +225,84 @@ Decided (owner, 2026-12-10: "env fallback off, both can enter keys"):
   client's workspace, can set keys (§1 already allows both). The audit row records which person made
   each change.
 
-Still open:
-- **Public container image** on GitHub's registry. Fine under the AGPL; the image contains no secrets.
-- **Contribute upstream**: sign the Postiz CLA, yes or no.
+Also decided (owner, 2026-12-10):
+- **Public container image** on GitHub's registry: yes, from milestone 3.
+- **Postiz CLA / contributing upstream**: no.
+
+## Milestone 1 as built (2026-12-10)
+Code and tests only. No image, nothing deployed. Where it differs from the plan above:
+- **Table:** `ProviderCredential` keeps `configId` as a plain column (it isn't a secret). Only
+  `clientSecret` is encrypted, and there is no `extra` column yet.
+- **Audit:** each save or removal writes a log line (workspace, key set, user; never a value), and
+  the row keeps `updatedById`. There is no separate audit table.
+- **No fallback code path at all:** `HASHTAG_ENV_KEY_FALLBACK` doesn't exist. Facebook Pages and
+  Instagram no longer read `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` anywhere.
+- **Scope:**
+  - Signed-in requests (web and public API) run in the request's workspace, through a middleware
+    after the auth middlewares.
+  - The OAuth callback, connect links and page selection run in the workspace stored with the
+    state.
+  - Token refresh and the granted-scopes check run in the channel's workspace.
+  - Anything else gets no keys and fails closed.
+- **Meta automations (webhooks):** refused, because a webhook carries no workspace. Routing them
+  per app is later work.
+- **Other networks** (X, LinkedIn, Google, …) still read upstream's install-wide env keys. We set
+  none of them, so they can't connect until milestone 5 moves them to workspace keys.
+- **Pasted token:**
+  - `POST /integrations/social/:integration/token` (workspace ADMIN or SUPERADMIN) stores it
+    encrypted in Redis for 10 minutes under a one-time state.
+  - The regular `social-connect` then calls the provider's `authenticateWithToken`, which checks
+    it with `debug_token` against the workspace's own app.
+  - From there the usual page selection and save run.
+- **Tests:** `pnpm run test:hashtag` (Vitest, no database or network).
+- **Local boot (2026-12-10):** the built backend and orchestrator ran against throwaway local
+  Postgres, Redis and Temporal (nothing on the NAS), and `prisma db push` created the table.
+  With two LOCAL workspaces plus a USER invited into the first:
+  - workspace B saw none of A's keys and could not start a Meta connect;
+  - A's dialog used A's app id and `config_id`;
+  - the USER got 403 on list, save and token paste;
+  - a pasted token went through `social-connect` to Meta's `debug_token`, which refused the fake
+    app, and the state could not be used twice;
+  - the secret is stored as `enc:v1:` and appears in no log line.
+  The App keys screen was rendered and screenshotted. No real Meta app or token has been used yet.
+
+### Security review of milestone 1 (2026-12-10): fixes on the same branch
+1. **Sentry (medium):**
+   - The scrubber now also filters `clientSecret` and `token` (keys, JSON and query patterns).
+   - The bodies of `/provider-credentials`, `/integrations/social/:integration/token` and
+     `social-connect` are never recorded (`ignoreIncomingRequestBody`).
+   - The keys save is race-safe: an update first, then a create, and a create that loses a race
+     (P2002) turns into an update. Keys removed meanwhile give a 409 instead of a row with no
+     secret.
+   - A test sends real Sentry error events for both routes and finds no secret. A control run
+     without the scrubber shows the body does reach the event.
+2. **`subscribeToAutomations`** (Facebook, Instagram) always runs in the channel's own workspace,
+   including from the orchestrator.
+3. **One-time states:** `login:` (OAuth providers) and `pasted:` are taken with GETDEL. Tests race
+   three requests and only one reaches the provider.
+4. **`organization:<state>`** is claimed with SET NX everywhere it is written (`reserveConnectState`):
+   the dashboard, the public API, the enterprise route, connect links and token paste. A collision
+   asks for a new auth URL, at most three times.
+5. **Page tokens:**
+   - Pages no longer carry their `access_token` back to the browser, on any connect. The saved page
+     is looked up again server-side, as before.
+   - The pasted token's one-time state goes through the tab's `sessionStorage`, not the address.
+   - Page selection was already server-side (the stored login token).
+6. **Instagram Login and Threads** still read install-wide keys
+   (`INSTAGRAM_APP_*`, `THREADS_APP_*`):
+   - they are off (never listed, never connected) through a generic provider field,
+     `installWideKeys`;
+   - the backend and orchestrator refuse to start when one of those variables is set;
+   - they come back once they move to workspace keys (milestone 5).
+- **End-to-end test:** a real Nest app (testing module, DI, the auth → keys middleware order, the
+  global PoliciesGuard) with two workspaces. Each gets its own app in the connect URL, lists show no
+  secret, and a USER gets 403 on all four routes. Vitest compiles the project with SWC so Nest's
+  decorator metadata is kept.
+
+### Later (M2 or after), from the same review, no change now
+- `enc:v1:` has no associated data (AAD): someone who can write the database could swap one
+  workspace's encrypted secret for another's. Bind the value to workspace and key set.
+- Channel tokens, app secrets and the short-lived pasted tokens in Redis use the same encryption
+  key. Consider a separate key per kind.
+- Meta automation webhooks are always refused while they carry no workspace. Routing them per app
+  is milestone 2+.

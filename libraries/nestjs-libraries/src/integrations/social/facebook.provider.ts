@@ -14,9 +14,16 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import {
   BadBody,
+  NotEnoughScopes,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  findProviderAppKeys,
+  getProviderAppKeys,
+  ProviderAppKeys,
+  withProviderAppKeys,
+} from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import {
   FacebookDto,
   FACEBOOK_PRESET_MAX_CHARS,
@@ -68,6 +75,15 @@ const AI_DISCLOSURE_TIMEOUT = 30_000;
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
   identifier = 'facebook';
   name = 'Facebook Page';
+  // haSHtag: the workspace's own Meta app, shared with Instagram
+  static metaAppCredentials = {
+    id: 'facebook',
+    name: 'Meta app (Facebook Pages and Instagram)',
+    configId: true,
+  };
+  appCredentials = FacebookProvider.metaAppCredentials;
+  // what a pasted or Login for Business token needs to list pages and post
+  tokenScopes = ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement'];
   isBetweenSteps = true;
   multiAdd = true;
   pageRequiredToPost = true;
@@ -344,18 +360,21 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
   async generateAuthUrl() {
     const state = makeSecureId(6);
+    const keys = await getProviderAppKeys(this.appCredentials.id);
     return {
       url:
         `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth` +
-        `?client_id=${process.env.FACEBOOK_APP_ID}` +
+        `?client_id=${encodeURIComponent(keys.clientId)}` +
         `&redirect_uri=${encodeURIComponent(
           `${process.env.FRONTEND_URL}/integrations/social/facebook`
         )}` +
         `&state=${state}` +
-        `&scope=${requestedScopes(this).join(',')}` +
-        // a permission declined once is only asked again with rerequest, a
-        // reconnect must be able to grant the optional ones
-        `&auth_type=rerequest`,
+        (keys.configId
+          ? FacebookProvider.metaConfigParams(keys.configId)
+          : `&scope=${requestedScopes(this).join(',')}` +
+            // a permission declined once is only asked again with rerequest, a
+            // reconnect must be able to grant the optional ones
+            `&auth_type=rerequest`),
       codeVerifier: makeSecureId(10),
       state,
     };
@@ -384,26 +403,36 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
+    const keys = await getProviderAppKeys(this.appCredentials.id);
     const getAccessToken = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
-          `?client_id=${process.env.FACEBOOK_APP_ID}` +
+          `?client_id=${encodeURIComponent(keys.clientId)}` +
           `&redirect_uri=${encodeURIComponent(
             `${process.env.FRONTEND_URL}/integrations/social/facebook${
               params.refresh ? `?refresh=${params.refresh}` : ''
             }`
           )}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_secret=${encodeURIComponent(keys.clientSecret)}` +
           `&code=${params.code}`
       )
     ).json();
+
+    // a Login for Business configuration gives its own (system-user) token
+    if (keys.configId) {
+      return FacebookProvider.metaTokenDetails(
+        getAccessToken.access_token,
+        keys,
+        this.tokenScopes
+      );
+    }
 
     const { access_token } = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           '?grant_type=fb_exchange_token' +
-          `&client_id=${process.env.FACEBOOK_APP_ID}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_id=${encodeURIComponent(keys.clientId)}` +
+          `&client_secret=${encodeURIComponent(keys.clientSecret)}` +
           `&fb_exchange_token=${getAccessToken.access_token}&fields=access_token,expires_in`
       )
     ).json();
@@ -1384,17 +1413,100 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  async authenticateWithToken(token: string) {
+    return FacebookProvider.metaTokenDetails(
+      token,
+      await getProviderAppKeys(this.appCredentials.id),
+      this.tokenScopes
+    );
+  }
+
+  // haSHtag, shared with Instagram: the dialog of a Login for Business
+  // configuration, which sets the permissions itself
+  static metaConfigParams(configId: string) {
+    return (
+      `&config_id=${encodeURIComponent(configId)}` +
+      '&response_type=code&override_default_response_type=true'
+    );
+  }
+
+  // A token from a Login for Business configuration, or pasted by a workspace
+  // admin: it has to belong to the workspace's own app and carry what posting
+  // needs. A system-user token never expires (expires_at 0).
+  static async metaTokenDetails(
+    token: string,
+    keys: ProviderAppKeys,
+    requiredScopes: string[]
+  ): Promise<AuthTokenDetails> {
+    const { data } = await (
+      await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/debug_token` +
+          `?input_token=${encodeURIComponent(token)}` +
+          `&access_token=${encodeURIComponent(
+            `${keys.clientId}|${keys.clientSecret}`
+          )}`,
+        { signal: AbortSignal.timeout(30000) }
+      )
+    )
+      .json()
+      .catch(() => ({}));
+
+    if (!data?.is_valid || String(data?.app_id) !== String(keys.clientId)) {
+      throw new NotEnoughScopes(
+        'This token is not valid for the Meta app of this workspace'
+      );
+    }
+
+    const scopes: string[] = Array.isArray(data.scopes)
+      ? data.scopes.map((scope: any) => String(scope))
+      : [];
+    const missing = requiredScopes.filter((scope) => !scopes.includes(scope));
+    if (missing.length) {
+      throw new NotEnoughScopes(
+        `The token is missing these permissions: ${missing.join(', ')}`
+      );
+    }
+
+    const me = await (
+      await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me?fields=id,name,picture` +
+          `&access_token=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(30000) }
+      )
+    )
+      .json()
+      .catch(() => ({}));
+
+    if (!me?.id) {
+      throw new NotEnoughScopes('Meta did not return the account of this token');
+    }
+
+    const expiresAt = Number(data.expires_at || 0);
+    return {
+      id: String(me.id),
+      name: me.name || '',
+      accessToken: token,
+      refreshToken: token,
+      expiresIn:
+        expiresAt > 0
+          ? Math.max(expiresAt - dayjs().unix(), 0)
+          : dayjs().add(10, 'years').unix() - dayjs().unix(),
+      picture: me.picture?.data?.url || '',
+      username: '',
+      scopes,
+    };
+  }
+
   // Meta automation helpers, shared with the Instagram providers
 
   // The permissions a Meta token (a page's or a user's) has now, read with the
   // app's own token. Undefined when Meta can't tell (an expired token) or the
   // token is another app's.
   static async metaGrantedScopes(token: string): Promise<string[] | undefined> {
-    if (
-      !token ||
-      !process.env.FACEBOOK_APP_ID ||
-      !process.env.FACEBOOK_APP_SECRET
-    ) {
+    const keys = await findProviderAppKeys(
+      FacebookProvider.metaAppCredentials.id
+    );
+    if (!token || !keys) {
       return undefined;
     }
 
@@ -1403,7 +1515,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/debug_token` +
           `?input_token=${encodeURIComponent(token)}` +
           `&access_token=${encodeURIComponent(
-            `${process.env.FACEBOOK_APP_ID}|${process.env.FACEBOOK_APP_SECRET}`
+            `${keys.clientId}|${keys.clientSecret}`
           )}`,
         { signal: AbortSignal.timeout(30000) }
       )
@@ -1412,7 +1524,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       .catch(() => ({}));
 
     return data?.is_valid &&
-      String(data?.app_id) === process.env.FACEBOOK_APP_ID &&
+      String(data?.app_id) === String(keys.clientId) &&
       Array.isArray(data?.scopes)
       ? data.scopes.map((scope: any) => String(scope))
       : undefined;
@@ -1577,10 +1689,12 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // haSHtag: a webhook carries no workspace, so it has no app keys to check
+  // against yet and is refused (automations stay off until they are routed)
   async automationVerification(request: AutomationWebhookRequest) {
     return FacebookProvider.metaWebhookVerification(
       request,
-      process.env.FACEBOOK_APP_SECRET
+      (await findProviderAppKeys(this.appCredentials.id))?.clientSecret
     );
   }
 
@@ -1629,13 +1743,19 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return [...comments, ...FacebookProvider.metaMessageEvents(payload)];
   }
 
+  // haSHtag: always with the app keys of the channel's own workspace (the
+  // orchestrator resubscribes outside of any request)
   async subscribeToAutomations(integration: Integration) {
+    const { clientId } = await withProviderAppKeys(
+      integration.organizationId,
+      () => getProviderAppKeys(this.appCredentials.id)
+    );
     const subscribe = (fields: string[]) =>
       FacebookProvider.metaSubscribe(
         this.fetch.bind(this),
         'graph.facebook.com',
         integration.token,
-        process.env.FACEBOOK_APP_ID,
+        clientId,
         fields
       );
 

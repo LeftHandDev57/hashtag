@@ -13,6 +13,8 @@ export enum Sections {
   ADMIN = 'admin',
   WEBHOOKS = 'webhooks',
   AUTOMATIONS = 'automations',
+  // haSHtag: the workspace's own network app keys
+  PROVIDER_KEYS = 'provider_keys',
 }
 
 export enum AuthorizationActions {

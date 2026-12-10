@@ -20,6 +20,11 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { InstagramDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/instagram.dto';
 import { Integration } from '@prisma/client';
+import {
+  findProviderAppKeys,
+  getProviderAppKeys,
+  withProviderAppKeys,
+} from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import {
   FacebookProvider,
@@ -45,6 +50,16 @@ export class InstagramProvider
 {
   identifier = 'instagram';
   name = 'Instagram\n(Facebook Business)';
+  // haSHtag: the workspace's own Meta app, the same keys as Facebook Pages
+  appCredentials = FacebookProvider.metaAppCredentials;
+  // what a pasted or Login for Business token needs to find the Instagram
+  // account behind a page and publish to it
+  tokenScopes = [
+    'instagram_basic',
+    'instagram_content_publish',
+    'pages_show_list',
+    'pages_read_engagement',
+  ];
   // one Instagram webhook callback per Meta app, for both logins
   automationWebhookGroup = 'instagram';
   isBetweenSteps = true;
@@ -496,18 +511,21 @@ export class InstagramProvider
 
   async generateAuthUrl() {
     const state = makeSecureId(6);
+    const keys = await getProviderAppKeys(this.appCredentials.id);
     return {
       url:
         `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth` +
-        `?client_id=${process.env.FACEBOOK_APP_ID}` +
+        `?client_id=${encodeURIComponent(keys.clientId)}` +
         `&redirect_uri=${encodeURIComponent(
           `${process.env.FRONTEND_URL}/integrations/social/instagram`
         )}` +
         `&state=${state}` +
-        `&scope=${encodeURIComponent(requestedScopes(this).join(','))}` +
-        // a permission declined once is only asked again with rerequest, a
-        // reconnect must be able to grant the optional ones
-        `&auth_type=rerequest`,
+        (keys.configId
+          ? FacebookProvider.metaConfigParams(keys.configId)
+          : `&scope=${encodeURIComponent(requestedScopes(this).join(','))}` +
+            // a permission declined once is only asked again with rerequest, a
+            // reconnect must be able to grant the optional ones
+            `&auth_type=rerequest`),
       codeVerifier: makeSecureId(10),
       state,
     };
@@ -518,26 +536,36 @@ export class InstagramProvider
     codeVerifier: string;
     refresh: string;
   }) {
+    const keys = await getProviderAppKeys(this.appCredentials.id);
     const getAccessToken = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
-          `?client_id=${process.env.FACEBOOK_APP_ID}` +
+          `?client_id=${encodeURIComponent(keys.clientId)}` +
           `&redirect_uri=${encodeURIComponent(
             `${process.env.FRONTEND_URL}/integrations/social/instagram${
               params.refresh ? `?refresh=${params.refresh}` : ''
             }`
           )}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_secret=${encodeURIComponent(keys.clientSecret)}` +
           `&code=${params.code}`
       )
     ).json();
+
+    // a Login for Business configuration gives its own (system-user) token
+    if (keys.configId) {
+      return FacebookProvider.metaTokenDetails(
+        getAccessToken.access_token,
+        keys,
+        this.tokenScopes
+      );
+    }
 
     const { access_token, expires_in, ...all } = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           '?grant_type=fb_exchange_token' +
-          `&client_id=${process.env.FACEBOOK_APP_ID}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_id=${encodeURIComponent(keys.clientId)}` +
+          `&client_secret=${encodeURIComponent(keys.clientSecret)}` +
           `&fb_exchange_token=${getAccessToken.access_token}`
       )
     ).json();
@@ -569,6 +597,14 @@ export class InstagramProvider
       username: '',
       scopes: permissions,
     };
+  }
+
+  async authenticateWithToken(token: string) {
+    return FacebookProvider.metaTokenDetails(
+      token,
+      await getProviderAppKeys(this.appCredentials.id),
+      this.tokenScopes
+    );
   }
 
   @DashboardFunction()
@@ -1735,11 +1771,16 @@ export class InstagramProvider
     }
   }
 
+  // haSHtag: Instagram Login passes its own secret; for the Meta app a webhook
+  // carries no workspace, so it has no keys to check against and is refused
   async automationVerification(
     request: AutomationWebhookRequest,
-    secret = process.env.FACEBOOK_APP_SECRET
+    secret?: string
   ) {
-    return FacebookProvider.metaWebhookVerification(request, secret);
+    return FacebookProvider.metaWebhookVerification(
+      request,
+      secret ?? (await findProviderAppKeys(this.appCredentials.id))?.clientSecret
+    );
   }
 
   // the channel's token is the page's, Instagram Login channels have no such
@@ -1797,9 +1838,19 @@ export class InstagramProvider
     integration: Integration,
     type = 'graph.facebook.com',
     fields = ['feed'],
-    appId = process.env.FACEBOOK_APP_ID
+    appId?: string
   ) {
     const [accessToken] = integration.token.split('___');
+    // Instagram Login passes its own app, Facebook Login uses the app of the
+    // channel's own workspace (the orchestrator resubscribes outside of any
+    // request)
+    if (!appId && type === 'graph.facebook.com') {
+      appId = (
+        await withProviderAppKeys(integration.organizationId, () =>
+          getProviderAppKeys(this.appCredentials.id)
+        )
+      ).clientId;
+    }
 
     // installs the app on the account (the page for Facebook Login), the
     // Instagram fields themselves are chosen in the app dashboard

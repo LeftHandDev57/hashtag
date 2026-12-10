@@ -14,6 +14,10 @@ export interface IAuthenticator {
     },
     clientInformation?: ClientInformation
   ): Promise<AuthTokenDetails | string>;
+  // haSHtag: connect with a long-lived token the workspace admin pasted (e.g.
+  // a Meta system-user token) instead of the OAuth dialog, checked against
+  // the workspace's own app keys
+  authenticateWithToken?(token: string): Promise<AuthTokenDetails>;
   refreshToken(refreshToken: string): Promise<AuthTokenDetails>;
   reConnect?(
     id: string,
@@ -197,6 +201,15 @@ export interface SocialProvider
   extends IAuthenticator,
     ISocialMediaIntegration {
   identifier: string;
+  // haSHtag: the provider reads its developer app keys from the workspace
+  // (getProviderAppKeys(appCredentials.id)), providers of the same network
+  // share them. configId: the network has a login configuration id.
+  appCredentials?: { id: string; name: string; configId?: boolean };
+  // haSHtag: the environment variables of an install-wide app this provider
+  // still reads. haSHtag uses no install-wide app keys, so such a provider is
+  // off (never listed or connected) and the app refuses to start when one of
+  // them is set.
+  installWideKeys?: string[];
   refreshWait?: boolean;
   // A token rejected by finalizePost means its mutation did not run (it makes
   // one mutating call): the post activity then refreshes the token and repeats

@@ -39,6 +39,7 @@ model Organization {
   submittedPost       Post[]               @relation("submittedForOrg")
   sets                Sets[]
   signatures          Signatures[]
+  providerCredentials ProviderCredential[]
   subscription        Subscription?
   tags                Tags[]
   thirdParty          ThirdParty[]
@@ -423,6 +424,26 @@ model Integration {
   @@index([inBetweenSteps])
   @@index([refreshNeeded])
   @@index([disabled])
+}
+
+// haSHtag: a workspace's own developer app for a network (Meta, X, ...), used
+// by its channels instead of keys from the environment. clientSecret is
+// stored encrypted (EncryptionService); credentials is the provider's
+// appCredentials id, e.g. "facebook" for Facebook Pages and Instagram.
+model ProviderCredential {
+  id             String       @id @default(uuid())
+  organizationId String
+  credentials    String
+  clientId       String
+  clientSecret   String
+  configId       String?
+  updatedById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, credentials])
+  @@index([organizationId])
 }
 
 model Signatures {

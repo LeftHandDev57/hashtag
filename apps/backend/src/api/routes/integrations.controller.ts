@@ -4,12 +4,16 @@ import {
   Controller,
   Delete,
   Get,
+  HttpException,
   Param,
   Post,
   Put,
   Query,
 } from '@nestjs/common';
-import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import {
+  ioRedis,
+  reserveConnectState,
+} from '@gitroom/nestjs-libraries/redis/redis.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -40,6 +44,9 @@ import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import { ProviderTokenDto } from '@gitroom/nestjs-libraries/dtos/integrations/provider.credential.dto';
+import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
+import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -50,8 +57,57 @@ export class IntegrationsController {
     private _postService: PostsService,
     private _refreshIntegrationService: RefreshIntegrationService,
     private _automationService: AutomationService,
-    private _permissionsService: PermissionsService
+    private _permissionsService: PermissionsService,
+    private _encryptionService: EncryptionService
   ) {}
+
+  // haSHtag: a workspace admin connects a channel with a long-lived token
+  // (e.g. a Meta system-user token) instead of the OAuth dialog. The token is
+  // kept encrypted under a one-time state; the regular social-connect then
+  // checks it against the workspace's own app keys and saves the channel.
+  @Post('/social/:integration/token')
+  @CheckPolicies(
+    [AuthorizationActions.Create, Sections.CHANNEL],
+    [AuthorizationActions.Create, Sections.PROVIDER_KEYS]
+  )
+  async connectWithToken(
+    @GetOrgFromRequest() org: Organization,
+    @Param('integration') integration: string,
+    @Body() body: ProviderTokenDto
+  ) {
+    if (
+      !this._integrationManager
+        .getAllowedSocialsIntegrations()
+        .includes(integration) ||
+      !this._integrationManager.getSocialIntegration(integration)
+        ?.authenticateWithToken
+    ) {
+      throw new HttpException('This channel cannot connect with a token', 400);
+    }
+
+    if (!this._encryptionService.canEncrypt()) {
+      throw new HttpException(
+        'Tokens can only be used with ENCRYPTION_PROVIDER set',
+        400
+      );
+    }
+
+    const { state } = await reserveConnectState(
+      org.id,
+      async () => ({ state: makeSecureId(16) }),
+      600
+    );
+    await ioRedis.set(`login:${state}`, makeSecureId(10), 'EX', 600);
+    await ioRedis.set(`provider:${state}`, integration, 'EX', 600);
+    await ioRedis.set(
+      `pasted:${state}`,
+      await this._encryptionService.encrypt(body.token.trim()),
+      'EX',
+      600
+    );
+
+    return { state };
+  }
 
   @Post('/provider/:id/connect')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
@@ -284,8 +340,10 @@ export class IntegrationsController {
           }
         : undefined;
 
-      const { codeVerifier, state, url } =
-        await integrationProvider.generateAuthUrl(getExternalUrl);
+      const { codeVerifier, state, url } = await reserveConnectState(
+        org.id,
+        () => integrationProvider.generateAuthUrl(getExternalUrl)
+      );
 
       if (refresh) {
         await ioRedis.set(`refresh:${state}`, refresh, 'EX', 3600);
@@ -299,7 +357,6 @@ export class IntegrationsController {
         await ioRedis.set(`redirect:${state}`, redirectUrl, 'EX', 3600);
       }
 
-      await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(
         `provider:${state}`,

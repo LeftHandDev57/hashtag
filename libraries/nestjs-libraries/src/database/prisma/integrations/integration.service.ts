@@ -15,7 +15,10 @@ import { Integration, Organization } from '@prisma/client';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import dayjs from 'dayjs';
 import { timer } from '@gitroom/helpers/utils/timer';
-import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import {
+  ioRedis,
+  reserveConnectState,
+} from '@gitroom/nestjs-libraries/redis/redis.service';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
 import {
   NotEnoughScopes,
@@ -31,6 +34,7 @@ import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integration
 import { TemporalService } from 'nestjs-temporal-core';
 import { randomBytes } from 'crypto';
 import { ApplicationFailure } from '@temporalio/common';
+import { withProviderAppKeys } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import {
   EncryptionService,
   integrationEncryptedFields,
@@ -206,9 +210,12 @@ export class IntegrationService {
           continue;
         }
 
-        const scopes = await this._integrationManager.getSocialIntegration(
-          full.providerIdentifier
-        ).grantedScopes!(full);
+        // haSHtag: asked with the workspace's own app keys
+        const scopes = await withProviderAppKeys(full.organizationId, () =>
+          this._integrationManager
+            .getSocialIntegration(full.providerIdentifier)
+            .grantedScopes!(full)
+        );
         if (scopes?.length) {
           await this._integrationRepository.fillScopes(org, full.id, scopes);
         }
@@ -856,9 +863,10 @@ export class IntegrationService {
     const provider = this._integrationManager.getSocialIntegration(integration);
 
     try {
-      const { codeVerifier, state, url } = await provider.generateAuthUrl();
+      const { codeVerifier, state, url } = await reserveConnectState(org, () =>
+        provider.generateAuthUrl()
+      );
 
-      await ioRedis.set(`organization:${state}`, org, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
       await ioRedis.set(`provider:${state}`, provider.identifier, 'EX', 3600);
       if (redirectUrl) {

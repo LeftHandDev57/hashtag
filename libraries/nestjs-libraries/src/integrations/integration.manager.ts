@@ -87,10 +87,32 @@ export class IntegrationManager {
   // provider through the new provider's OAuth and migrates the channel in
   // place, keeping its id, scheduled posts and settings.
   isHiddenProvider(identifier: string) {
-    return (process.env.HIDDEN_PROVIDERS || '')
-      .split(',')
-      .map((p) => p.trim())
-      .includes(identifier);
+    return (
+      this.isInstallWideProvider(identifier) ||
+      (process.env.HIDDEN_PROVIDERS || '')
+        .split(',')
+        .map((p) => p.trim())
+        .includes(identifier)
+    );
+  }
+
+  // haSHtag: a provider that still reads install-wide app keys is off
+  isInstallWideProvider(identifier: string) {
+    return !!socialIntegrationList.find((p) => p.identifier === identifier)
+      ?.installWideKeys?.length;
+  }
+
+  // haSHtag: never run with install-wide app keys set for a provider that
+  // would use them (backend and orchestrator both build this manager)
+  onModuleInit() {
+    const set = socialIntegrationList
+      .flatMap((p) => p.installWideKeys || [])
+      .filter((key) => !!process.env[key]);
+    if (set.length) {
+      throw new Error(
+        `haSHtag uses no install-wide app keys, unset: ${set.join(', ')}`
+      );
+    }
   }
 
   // Note: a target provider that implements `reConnect` is not supported - the
@@ -262,7 +284,9 @@ export class IntegrationManager {
   }
 
   getAllowedSocialsIntegrations() {
-    return socialIntegrationList.map((p) => p.identifier);
+    return socialIntegrationList
+      .filter((p) => !p.installWideKeys?.length)
+      .map((p) => p.identifier);
   }
 
   // Providers that connect with a plain redirect to the platform - nothing to
@@ -280,6 +304,43 @@ export class IntegrationManager {
       )
       .map((p) => p.identifier);
   }
+  // haSHtag: the app keys a workspace can bring, one entry per key set with
+  // the allowed providers that use it
+  getAppCredentialsList() {
+    const allowed = this.getAllowedSocialsIntegrations();
+    const list = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        configId: boolean;
+        providers: { identifier: string; name: string; tokenPaste: boolean }[];
+      }
+    >();
+
+    for (const provider of socialIntegrationList) {
+      if (!provider.appCredentials || !allowed.includes(provider.identifier)) {
+        continue;
+      }
+
+      const { id, name, configId } = provider.appCredentials;
+      const entry = list.get(id) || {
+        id,
+        name,
+        configId: !!configId,
+        providers: [],
+      };
+      entry.providers.push({
+        identifier: provider.identifier,
+        name: provider.name,
+        tokenPaste: !!provider.authenticateWithToken,
+      });
+      list.set(id, entry);
+    }
+
+    return [...list.values()];
+  }
+
   getSocialIntegration(integration: string): SocialProvider {
     return socialIntegrationList.find((i) => i.identifier === integration)!;
   }
