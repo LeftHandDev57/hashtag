@@ -26,6 +26,9 @@
   --lhd-lilac-ink: #2c1a6e;
 
   --new-bgColor: #f3f5f9;
+  /* upstream's muted grey #777b7f is 4.0-4.3:1; this one is 6.1:1 on white */
+  --new-textItemBlur: #5c6066;
+  --new-table-text: #5c6066;
   --new-btn-primary: var(--lhd-btn);
   --new-textItemFocused: var(--lhd-acc);
   --new-boxFocused: var(--lhd-cont);
@@ -213,4 +216,9 @@ stop[stop-color='#8c66ff' i] {
 /* the light empty-state art is lilac; turn it to the LeftHandDev blue */
 img[src$='/no-channels-colors.svg'] {
   filter: hue-rotate(-36deg);
+}
+
+/* light mode: upstream's red-400 link text is 2.8:1 on white; a darker red */
+:root .light .text-red-400 {
+  color: #b42318 !important;
 }
