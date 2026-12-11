@@ -1,5 +1,6 @@
 'use client';
 
+import { AboutLine } from '@gitroom/frontend/hashtag/about.line';
 import {
   AddProviderButton,
   CustomVariables,
@@ -775,11 +776,7 @@ export const LaunchesComponent = () => {
               {billingEnabled && user?.isLifetime && (
                 <div>{capitalize(user?.tier?.current || '')} tier</div>
               )}
-              <div>
-                {process.env.NEXT_PUBLIC_VERSION
-                  ? process.env.NEXT_PUBLIC_VERSION
-                  : ''}
-              </div>
+              <AboutLine version={process.env.NEXT_PUBLIC_VERSION || ''} />
             </div>
           </div>
         </div>

@@ -211,7 +211,7 @@ export class OrganizationService {
       body.email
     );
     if (!users.length) {
-      throw new HttpException('No Postiz account found for this email', 400);
+      throw new HttpException('No haSHtag account found for this email', 400);
     }
 
     if (users.length > 1) {
