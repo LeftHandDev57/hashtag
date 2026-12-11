@@ -1,6 +1,21 @@
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { ExecutionContext, Injectable } from '@nestjs/common';
 import { Request } from 'express';
+import { isIP } from 'net';
+
+// haSHtag: the address a rate limit counts. CF-Connecting-IP is set by
+// Cloudflare at the edge (a client-sent one is overwritten there) and passes
+// the tunnel, Caddy and nginx unchanged. X-Forwarded-For is never used: its
+// first value is whatever the client sent, and Caddy replaces it with its own
+// peer (cloudflared), which would put every visitor in one bucket.
+// Without Cloudflare, the socket address.
+export const clientAddress = (req: Record<string, any>): string => {
+  const cloudflare = String(req.headers?.['cf-connecting-ip'] || '').trim();
+  if (cloudflare && isIP(cloudflare)) {
+    return cloudflare;
+  }
+  return String(req.ip || req.socket?.remoteAddress || 'unknown');
+};
 
 const isPublicComment = (method: string, url: string) =>
   method === 'POST' && /^\/public\/posts\/[^/]+\/comments/.test(url);
@@ -25,10 +40,7 @@ export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
     req: Record<string, any>
   ): Promise<string> {
     if (!req.org) {
-      const forwarded = String(req.headers?.['x-forwarded-for'] || '')
-        .split(',')[0]
-        .trim();
-      return 'ip_' + (forwarded || req.ip || 'unknown');
+      return 'ip_' + clientAddress(req);
     }
 
     return (
@@ -44,7 +56,6 @@ export class ThrottlerRealIpGuard extends ThrottlerGuard {
   protected override async getTracker(
     req: Record<string, any>
   ): Promise<string> {
-    const forwarded = String(req.headers?.['x-forwarded-for'] || '');
-    return forwarded.split(',')[0].trim() || req.ip;
+    return clientAddress(req);
   }
 }
