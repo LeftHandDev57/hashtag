@@ -500,7 +500,12 @@ export class AuthService {
       return {
         jwt: await this.jwt(checkExists),
         addedOrg,
-        ...(invite && !addedOrg ? { inviteRefused: true } : {}),
+        // only for another address: an invite already used (a second
+        // sign-in with the cookie still there) or a member already is no news
+        ...(invite &&
+        !OrganizationService.inviteMatches(user.email, invite, emailVerified)
+          ? { inviteRefused: true }
+          : {}),
       };
     }
 

@@ -214,6 +214,14 @@ describe('invites: who may join, and nobody without a workspace', () => {
       expect(orgsOf(repo, userId)).toEqual(['Room 12', 'LeftHandDev']);
     });
 
+    it('signing in again with the same invite cookie (already joined) is not told "another address"', async () => {
+      expect((await signIn(invite('teacher@example.test'))).addedOrg).toBeTruthy();
+      const again = await signIn(invite('teacher@example.test'));
+      expect(again.addedOrg).toBe(false);
+      expect(again.inviteRefused).toBeUndefined();
+      expect(orgsOf(repo, userId)).toEqual(['Room 12', 'LeftHandDev']);
+    });
+
     it('is told when the invite was for another address, and does not join', async () => {
       const result = await signIn(invite('someone.else@example.test'));
       expect(result.jwt).toBeTruthy();
