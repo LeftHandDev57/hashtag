@@ -108,4 +108,22 @@ describe('the LeftHandDev brand stays on', () => {
     expect(theme).toMatch(/box-shadow: var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\) !important/);
     for (const colour of ['#7f9fff', '#0b1740', '#2646b5', '#9db4ff']) expect(theme).toContain(colour);
   });
+
+  it('every hard-coded gradient button in the frontend is flattened by the theme', () => {
+    // the selectors of the rules that drop the gradient image
+    const theme = [...read('apps/frontend/src/hashtag/theme.css').toLowerCase().matchAll(/([^{}]*)\{([^}]*)\}/g)]
+      .filter(([, , body]) => /background-image: none !important/.test(body))
+      .map(([, selectors]) => selectors)
+      .join('\n');
+    const missing = walk('apps/frontend/src', /\.tsx$/).flatMap((file) =>
+      read(file)
+        .split('\n')
+        .filter((line) => line.includes('bg-gradient-to-'))
+        .flatMap((line) => [...line.matchAll(/(?<![\w:-])from-\[(#[0-9a-f]{3,8})\]/gi)])
+        .map((m) => m[1].toLowerCase())
+        .filter((hex) => !theme.includes(`[class*='from-[${hex}]' i]`))
+        .map((hex) => `${file}: from-[${hex}]`)
+    );
+    expect(missing).toEqual([]);
+  });
 });
