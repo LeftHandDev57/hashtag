@@ -111,11 +111,9 @@ export class AuthService {
 
         const addedOrg =
           addToOrg && typeof addToOrg !== 'boolean'
-            ? await this._organizationService.addUserToOrg(
-                create.users[0].user.id,
-                addToOrg.id,
-                addToOrg.orgId,
-                addToOrg.role
+            ? await this._organizationService.acceptInvite(
+                create.users[0].user,
+                addToOrg
               )
             : false;
 
@@ -141,12 +139,7 @@ export class AuthService {
       // verify their email.
       const addedOrg =
         addToOrg && typeof addToOrg !== 'boolean'
-          ? await this._organizationService.addUserToOrg(
-              user.id,
-              addToOrg.id,
-              addToOrg.orgId,
-              addToOrg.role
-            )
+          ? await this._organizationService.acceptInvite(user, addToOrg)
           : false;
 
       if (!user.activated) {
@@ -156,23 +149,14 @@ export class AuthService {
       return { addedOrg, jwt: await this.jwt(user) };
     }
 
-    const user = await this.loginOrRegisterProvider(
+    const { user, addedOrg } = await this.loginOrRegisterProvider(
       provider,
       body as CreateOrgUserDto,
       ip,
       userAgent,
-      pixel
+      pixel,
+      addToOrg && typeof addToOrg !== 'boolean' ? addToOrg : undefined
     );
-
-    const addedOrg =
-      addToOrg && typeof addToOrg !== 'boolean'
-        ? await this._organizationService.addUserToOrg(
-            user.id,
-            addToOrg.id,
-            addToOrg.orgId,
-            addToOrg.role
-          )
-        : false;
     return { addedOrg, jwt: await this.jwt(user) };
   }
 
@@ -204,12 +188,18 @@ export class AuthService {
     }
   }
 
+  // haSHtag: a first sign-in that holds an invite for its own (verified)
+  // address joins that workspace only: no workspace of its own and no
+  // workspace name to type. An invite that can't be used (other address,
+  // expired, already used, plan limit) falls back to an own workspace, so
+  // nobody is left without one.
   private async loginOrRegisterProvider(
     provider: Provider,
     body: CreateOrgUserDto,
     ip: string,
     userAgent: string,
-    pixel?: ReturnType<TrackService['identify']>
+    pixel?: ReturnType<TrackService['identify']>,
+    invite?: { orgId: string; role: 'USER' | 'ADMIN'; id: string; email?: string }
   ) {
     const providerInstance = this._providerManager.getProvider(provider);
     const providerToken = await this.loadProviderToken(
@@ -221,13 +211,18 @@ export class AuthService {
     if (!providerUser || !providerUser.id) {
       throw new Error('Invalid provider token');
     }
+    const emailVerified = (providerUser as any).emailVerified !== false;
 
     const user = await this._userService.getUserByProvider(
       providerUser.id,
       provider
     );
     if (user) {
-      return user;
+      const addedOrg = invite
+        ? await this._organizationService.acceptInvite(user, invite, emailVerified)
+        : false;
+      await this._organizationService.ensureWorkspace(user.id);
+      return { user, addedOrg };
     }
 
     if (
@@ -239,6 +234,34 @@ export class AuthService {
 
     if (!(await this.canRegister(provider))) {
       throw new Error('Registration is disabled');
+    }
+
+    if (
+      invite &&
+      OrganizationService.inviteMatches(providerUser.email, invite, emailVerified)
+    ) {
+      const joined = await this._organizationService.createProviderUser(
+        { email: providerUser.email, provider, providerId: providerUser.id },
+        ip,
+        userAgent
+      );
+      const addedOrg = await this._organizationService.acceptInvite(
+        joined,
+        invite,
+        emailVerified
+      );
+      if (!addedOrg) {
+        await this._organizationService.createOrgForUser(
+          joined.id,
+          body.company || 'My workspace'
+        );
+      }
+      this.afterProviderRegistration(joined, providerUser.email, body, ip, userAgent, pixel);
+      return { user: joined, addedOrg };
+    }
+
+    if (!body.company || body.company.trim().length < 3) {
+      throw new HttpException('Enter a name for your workspace', 400);
     }
 
     const create = await this._organizationService.createOrgAndUser(
@@ -254,17 +277,14 @@ export class AuthService {
       userAgent
     );
 
-    this._track('register', providerUser.email, body.datafast_visitor_id).catch(
-      (err) => {}
+    this.afterProviderRegistration(
+      create.users[0].user,
+      providerUser.email,
+      body,
+      ip,
+      userAgent,
+      pixel
     );
-
-    this._attributionService
-      .lead(create.users[0].user, body.attribution)
-      .catch((err) => {});
-
-    this.trackRegistration(create.users[0].user, ip, userAgent, pixel);
-
-    await NewsletterService.register(providerUser.email);
 
     try {
       if (providerInstance?.postRegistration) {
@@ -274,7 +294,21 @@ export class AuthService {
       // Don't fail registration if postRegistration fails
     }
 
-    return create.users[0].user;
+    return { user: create.users[0].user, addedOrg: false as const };
+  }
+
+  private afterProviderRegistration(
+    user: User,
+    email: string,
+    body: CreateOrgUserDto,
+    ip: string,
+    userAgent: string,
+    pixel?: ReturnType<TrackService['identify']>
+  ) {
+    this._track('register', email, body.datafast_visitor_id).catch(() => {});
+    this._attributionService.lead(user, body.attribution).catch(() => {});
+    this.trackRegistration(user, ip, userAgent, pixel);
+    NewsletterService.register(email).catch(() => {});
   }
 
   private async storeProviderToken(provider: string, token: string) {
@@ -569,7 +603,13 @@ export class AuthService {
     stateCookie?: string,
     bindingCookie?: string,
     addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
-  ) {
+  ): Promise<{
+    jwt?: string;
+    token?: string;
+    addedOrg?: Awaited<ReturnType<OrganizationService['acceptInvite']>>;
+    invite?: { status: 'join'; workspace: string } | { status: 'refused' };
+    inviteRefused?: boolean;
+  }> {
     const providerInstance = this._providerManager.getProvider(provider);
 
     // the mobile app passes redirect_uri and keeps no cookies, the web flow
@@ -606,23 +646,47 @@ export class AuthService {
       user.id,
       provider as Provider
     );
+    const emailVerified = (user as any).emailVerified !== false;
+    const invite = addToOrg && typeof addToOrg !== 'boolean' ? addToOrg : undefined;
     if (checkExists) {
       // Existing user signing in via OAuth while holding a valid team invite.
       // This path bypasses routeAuth, so join the inviting org here too (OAuth
       // accounts are always activated, so there is no activation gate to clear).
-      const addedOrg =
-        addToOrg && typeof addToOrg !== 'boolean'
-          ? await this._organizationService.addUserToOrg(
-              checkExists.id,
-              addToOrg.id,
-              addToOrg.orgId,
-              addToOrg.role
-            )
-          : false;
-      return { jwt: await this.jwt(checkExists), addedOrg };
+      // haSHtag: only an invite for the user's own address joins, and a user
+      // with no workspace left gets one.
+      const addedOrg = invite
+        ? await this._organizationService.acceptInvite(
+            checkExists,
+            invite,
+            emailVerified
+          )
+        : false;
+      await this._organizationService.ensureWorkspace(checkExists.id);
+      return {
+        jwt: await this.jwt(checkExists),
+        addedOrg,
+        ...(invite && !addedOrg ? { inviteRefused: true } : {}),
+      };
     }
 
-    return { token: await this.storeProviderToken(provider, token) };
+    // haSHtag: the sign-up page shows "Join <workspace>" (no workspace name)
+    // for an invite to this address, or why the invite can't be used
+    return {
+      token: await this.storeProviderToken(provider, token),
+      ...(invite ? { invite: await this.inviteInfo(user.email, invite, emailVerified) } : {}),
+    };
+  }
+
+  private async inviteInfo(
+    email: string,
+    invite: { orgId: string; email?: string },
+    emailVerified: boolean
+  ) {
+    if (!OrganizationService.inviteMatches(email, invite, emailVerified)) {
+      return { status: 'refused' as const };
+    }
+    const org = await this._organizationService.getOrgById(invite.orgId);
+    return { status: 'join' as const, workspace: org?.name || '' };
   }
 
   private async jwt(user: User) {

@@ -50,6 +50,9 @@ export function Register() {
   const [code, setCode] = useState(getQuery?.get('code') || '');
   const [state] = useState(getQuery?.get('state') || '');
   const [show, setShow] = useState(false);
+  // haSHtag: an invite this sign-in can use ("Join <workspace>") or not
+  const [invite, setInvite] = useState<InviteInfo | undefined>();
+  const [inviteRefused, setInviteRefused] = useState(false);
   useEffect(() => {
     if (provider && code) {
       load();
@@ -73,7 +76,19 @@ export function Register() {
       window.location.assign('/auth/login?expired=1');
       return;
     }
-    const { token } = await response.json().catch(() => ({}));
+    const {
+      token,
+      invite: inviteInfo,
+      inviteRefused: refused,
+    } = await response.json().catch(() => ({}));
+    if (refused) {
+      // signed in, but the invite was for someone else: say so, then go on
+      setInviteRefused(true);
+      return;
+    }
+    if (inviteInfo) {
+      setInvite(inviteInfo);
+    }
     if (token) {
       setCode(token);
       setShow(true);
@@ -82,11 +97,39 @@ export function Register() {
   if (!code && !provider) {
     return <RegisterAfter token="" provider="LOCAL" />;
   }
+  if (inviteRefused) {
+    return <InviteRefusedNotice />;
+  }
   if (!show) {
     return <LoadingComponent />;
   }
   return (
-    <RegisterAfter token={code} provider={provider?.toUpperCase() || 'LOCAL'} />
+    <RegisterAfter
+      token={code}
+      provider={provider?.toUpperCase() || 'LOCAL'}
+      invite={invite}
+    />
+  );
+}
+
+type InviteInfo = { status: 'join'; workspace: string } | { status: 'refused' };
+
+const inviteRefusedText =
+  'This invite was sent to another email address, so it was not used.';
+
+function InviteRefusedNotice() {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-[16px]">
+      <div className="text-red-400 text-[14px]">
+        {t('invite_other_address', inviteRefusedText)}
+      </div>
+      <div>
+        <Button type="button" onClick={() => window.location.assign('/')}>
+          {t('continue', 'Continue')}
+        </Button>
+      </div>
+    </div>
   );
 }
 function getHelpfulReasonForRegistrationFailure(httpCode: number) {
@@ -101,10 +144,13 @@ function getHelpfulReasonForRegistrationFailure(httpCode: number) {
 export function RegisterAfter({
   token,
   provider,
+  invite,
 }: {
   token: string;
   provider: string;
+  invite?: InviteInfo;
 }) {
+  const joining = invite?.status === 'join';
   const t = useT();
   const {
     isGeneral,
@@ -233,14 +279,29 @@ export function RegisterAfter({
                     />
                   </>
                 )}
-                <Input
-                  label="Company"
-                  translationKey="label_company"
-                  {...form.register('company')}
-                  autoComplete="off"
-                  type="text"
-                  placeholder={t('label_company', 'Company')}
-                />
+                {invite?.status === 'refused' && (
+                  <div className="text-red-400 text-[14px] mb-[12px]">
+                    {t(
+                      'invite_other_address_create',
+                      `${inviteRefusedText} You can create your own workspace instead.`
+                    )}
+                  </div>
+                )}
+                {joining ? (
+                  <div className="text-[14px]">
+                    {t('join_workspace_named', 'You are joining the workspace')}{' '}
+                    <strong>{invite.workspace}</strong>
+                  </div>
+                ) : (
+                  <Input
+                    label="Company"
+                    translationKey="label_company"
+                    {...form.register('company')}
+                    autoComplete="off"
+                    type="text"
+                    placeholder={t('label_company', 'Company')}
+                  />
+                )}
               </div>
               <div className={clsx('text-[12px]')}>
                 {t(
@@ -273,7 +334,9 @@ export function RegisterAfter({
                     className="flex-1 rounded-[10px] !h-[52px]"
                     loading={loading}
                   >
-                    {t('create_account', 'Create Account')}
+                    {joining
+                      ? t('join_workspace', 'Join workspace')
+                      : t('create_account', 'Create Account')}
                   </Button>
                 </div>
                 <p className="mt-4 text-sm">

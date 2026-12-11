@@ -47,6 +47,60 @@ export class OrganizationService {
     return this._organizationRepository.addUserToOrg(userId, id, orgId, role);
   }
 
+  // haSHtag: an invite only joins the person it was sent to. The address is
+  // compared case-insensitively, and an address the sign-in provider marks as
+  // unverified never matches.
+  static inviteMatches(
+    email: string | undefined | null,
+    invite: { email?: string },
+    emailVerified = true
+  ) {
+    const wanted = String(invite?.email || '').trim().toLowerCase();
+    const got = String(email || '').trim().toLowerCase();
+    return emailVerified && !!wanted && wanted === got;
+  }
+
+  async acceptInvite(
+    user: { id: string; email: string },
+    invite: { id: string; orgId: string; role: 'USER' | 'ADMIN'; email?: string },
+    emailVerified = true
+  ) {
+    if (!OrganizationService.inviteMatches(user.email, invite, emailVerified)) {
+      return false as const;
+    }
+    return this._organizationRepository.addUserToOrg(
+      user.id,
+      invite.id,
+      invite.orgId,
+      invite.role
+    );
+  }
+
+  createProviderUser(
+    body: { email: string; provider: string; providerId: string },
+    ip: string,
+    userAgent: string
+  ) {
+    return this._organizationRepository.createProviderUser(body, ip, userAgent);
+  }
+
+  createOrgForUser(userId: string, name: string) {
+    return this._organizationRepository.createOrgForUser(userId, name);
+  }
+
+  // haSHtag: nobody is left without a workspace they can use (the auth
+  // middleware refuses a user with none): a sign-in creates one if needed
+  async ensureWorkspace(userId: string, name = 'My workspace') {
+    const active = (
+      await this._organizationRepository.getOrgsByUserId(userId)
+    ).filter((org: any) => !org.users?.[0]?.disabled);
+    if (active.length) {
+      return false;
+    }
+    await this._organizationRepository.createOrgForUser(userId, name);
+    return true;
+  }
+
   getOrgById(id: string) {
     return this._organizationRepository.getOrgById(id);
   }

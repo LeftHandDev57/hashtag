@@ -132,7 +132,8 @@ describe('the state check of a provider sign-in', () => {
   };
   const service = new AuthService(
     users as any,
-    {} as any,
+    // the user already has a workspace
+    { ensureWorkspace: async () => false } as any,
     {} as any,
     { getProvider: (p: string) => (p === 'GENERIC' ? generic : other) } as any,
     {} as any,

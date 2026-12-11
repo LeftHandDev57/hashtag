@@ -141,7 +141,7 @@ export async function proxy(request: NextRequest) {
   }
   try {
     if (org) {
-      const { id } = await (
+      const { id, refused } = await (
         await internalFetch('/user/join-org', {
           body: JSON.stringify({
             org,
@@ -152,6 +152,17 @@ export async function proxy(request: NextRequest) {
           headers: { showorg: '' },
         })
       ).json();
+      // haSHtag: an invite sent to another address is not used; say so
+      if (refused) {
+        return NextResponse.redirect(
+          new URL(
+            `/launches?msg=${encodeURIComponent(
+              'This invite was sent to another email address, so it was not used.'
+            )}`,
+            nextUrl.href
+          )
+        );
+      }
       const redirect = NextResponse.redirect(
         new URL(`/?added=true`, nextUrl.href)
       );
