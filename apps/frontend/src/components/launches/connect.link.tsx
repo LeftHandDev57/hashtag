@@ -154,7 +154,7 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
             <div className="relative w-[72px] h-[72px] rounded-[18px] bg-[#0B0A0A] border-[2px] border-white/20 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center justify-center">
               <img
                 src="/postiz.svg"
-                alt="Postiz"
+                alt="haSHtag"
                 className="w-[40px] h-[44px]"
               />
             </div>

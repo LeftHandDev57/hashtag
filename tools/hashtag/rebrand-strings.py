@@ -40,9 +40,15 @@ if __name__ == '__main__':
             m = LINE.match(line)
             if not m or m.group(2) in KEEP:
                 continue
-            value = NAME.sub('haSHtag', m.group(3))
-            if value != m.group(3):
-                lines[i] = m.group(1) + value
+            # decode the JSON string, rename in the VALUE (so "\\nPostiz" counts,
+            # as it does for the guard test), and re-encode only what changed
+            raw = m.group(3)
+            value, end = json.JSONDecoder().raw_decode(raw)
+            if not isinstance(value, str):
+                continue
+            renamed = NAME.sub('haSHtag', value)
+            if renamed != value:
+                lines[i] = m.group(1) + json.dumps(renamed, ensure_ascii=False) + raw[end:]
                 n += 1
         if n:
             p.write_text('\n'.join(lines))

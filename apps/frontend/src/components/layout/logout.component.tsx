@@ -39,7 +39,7 @@ export const LogoutComponent: FC<{ isShort?: boolean }> = ({ isShort }) => {
         ) : (
           <span className="text-red-400">
             {t('logout_from', 'Logout from')}
-            {isGeneral ? ' Postiz' : ' Gitroom'}
+            {isGeneral ? ' haSHtag' : ' Gitroom'}
           </span>
         )}
       </div>

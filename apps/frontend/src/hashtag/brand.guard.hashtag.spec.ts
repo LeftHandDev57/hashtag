@@ -31,8 +31,36 @@ describe('the LeftHandDev brand stays on', () => {
 
   it('no page title names Postiz', () => {
     const offenders = walk('apps/frontend/src/app', /\.tsx$/).filter((file) =>
-      /title:[^\n]*(Postiz|Gitroom)|isGeneralServerSide\(\) \? 'Postiz/.test(read(file))
+      /title:[^\n]*(Postiz|Gitroom)|isGeneralServerSide\(\)\s*\?\s*'Postiz|title:\s*`[^`]*Postiz/.test(read(file))
     );
+    expect(offenders).toEqual([]);
+  });
+
+  it('no text the frontend shows outside t() names Postiz, except upstream products and kept files', () => {
+    // the same rules as tools/hashtag/rebrand-code.py, read from it
+    const script = read('tools/hashtag/rebrand-code.py');
+    const list = (name: string) => {
+      const start = script.indexOf(`${name} = [`);
+      return [...script.slice(start, script.indexOf(']', start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    };
+    const keepFiles = list('KEEP_FILES');
+    const products = list('PRODUCT');
+    expect(keepFiles.length).toBeGreaterThan(2);
+    expect(products).toContain('CLI');
+    const keys = new Set(Object.keys(JSON.parse(read('libraries/react-shared-libraries/src/translation/locales/en/translation.json'))));
+    const blank = (s: string) => s.replace(/[^\n]/g, ' ');
+    const name = new RegExp(`(?<!#)\\bPostiz\\b(?! (?:${products.join('|')})\\b)`, 'g');
+    const offenders: string[] = [];
+    for (const file of walk('apps/frontend/src', /\.tsx?$/)) {
+      if (file.includes('/hashtag/') || file.includes('.spec.') || keepFiles.some((k) => file.startsWith(k))) continue;
+      const masked = read(file)
+        .replace(/\bt\(\s*['"]([A-Za-z0-9_]+)['"]\s*,\s*(['"`])((?:\\.|(?!\2)[\s\S])*?)\2/g, (m, key) => (keys.has(key) ? blank(m) : m))
+        .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, blank)
+        .replace(/^\s*import [^\n]*/gm, blank);
+      for (const m of masked.matchAll(name)) {
+        offenders.push(`${file}:${masked.slice(0, m.index).split('\n').length}`);
+      }
+    }
     expect(offenders).toEqual([]);
   });
 
@@ -77,7 +105,7 @@ describe('the LeftHandDev brand stays on', () => {
   it('the theme keeps the flat, square look and the LeftHandDev palette', () => {
     const theme = read('apps/frontend/src/hashtag/theme.css');
     expect(theme).toMatch(/border-radius: 0 !important/);
-    expect(theme).toMatch(/box-shadow: none !important/);
+    expect(theme).toMatch(/box-shadow: var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\) !important/);
     for (const colour of ['#7f9fff', '#0b1740', '#2646b5', '#9db4ff']) expect(theme).toContain(colour);
   });
 });
