@@ -100,13 +100,20 @@ div div .set-font-family {
   color: rgb(var(--new-textColor));
 }
 
-/* ---------- buttons on the primary fill get the ink text ---------- */
+/* ---------- buttons on the primary fill get the ink text ----------
+ * ("forth" and "seventh" stay the accent for text and borders; as a FILL they
+ * are Postiz's button colour, with white text, so they take the button colour
+ * and the ink text: 7:1) */
+.bg-forth,
+.bg-seventh,
 .bg-btnPrimary,
 [class^='bg-[#612bd3]' i],
 [class*=' bg-[#612bd3]' i] {
   background-color: var(--lhd-btn) !important;
   color: var(--lhd-ink) !important;
 }
+.bg-forth svg,
+.bg-seventh svg,
 .bg-btnPrimary svg,
 [class^='bg-[#612bd3]' i] svg,
 [class*=' bg-[#612bd3]' i] svg {
@@ -170,4 +177,15 @@ div div .set-font-family {
 .hashtag-panel {
   background-color: var(--lhd-chrome) !important;
   color: var(--lhd-chrome-ink);
+}
+
+/* ---------- Postiz's purple gradients and lilac illustrations ---------- */
+stop[stop-color='#662fda' i],
+stop[stop-color='#5720cb' i],
+stop[stop-color='#8c66ff' i] {
+  stop-color: var(--lhd-acc);
+}
+/* the light empty-state art is lilac; turn it to the LeftHandDev blue */
+img[src$='/no-channels-colors.svg'] {
+  filter: hue-rotate(-36deg);
 }

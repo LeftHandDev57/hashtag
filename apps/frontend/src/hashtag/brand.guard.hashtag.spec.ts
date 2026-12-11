@@ -24,6 +24,11 @@ describe('the LeftHandDev brand stays on', () => {
     }
   });
 
+  it("upstream's font module hands out Geist", () => {
+    const font = read('apps/frontend/src/fonts/plus-jakarta-sans/plus.jakarta.sans.font.ts');
+    expect(font).toMatch(/export \{ GeistSans as jakartaSans \} from 'geist\/font\/sans'/);
+  });
+
   it('no page title names Postiz', () => {
     const offenders = walk('apps/frontend/src/app', /\.tsx$/).filter((file) =>
       /title:[^\n]*(Postiz|Gitroom)|isGeneralServerSide\(\) \? 'Postiz/.test(read(file))
