@@ -13,7 +13,7 @@ Postiz is licensed under the **GNU Affero General Public License v3.0**, and so 
 
 | Service | Source |
 |---|---|
-| https://hashtag.lefthanddev.com | Since 2026-12-10: **haSHtag `hashtag-v2.26.2-1`** ([tree](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-1)), image `ghcr.io/lefthanddev57/hashtag:hashtag-v2.26.2-1@sha256:09ca54ca1eedde7d26b2447dc0393a89d6ccee512c62d2e256d051a5d37f644f`. Postiz v2.26.2 plus per-workspace app keys (milestone 1) and PKCE sign-in (milestone 2). Before that: unchanged upstream Postiz v2.26.2. |
+| https://hashtag.lefthanddev.com | Since 2026-12-11: **haSHtag `hashtag-v2.26.2-2`** ([tree](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-2)), image `ghcr.io/lefthanddev57/hashtag:hashtag-v2.26.2-2@sha256:8821d90393ff30f94bd8914ea3fa6896f86b661a9a295d3d09537c48a8d4982f`. Postiz v2.26.2 plus per-workspace app keys (milestone 1), PKCE sign-in (milestone 2) and per-visitor rate limits behind Cloudflare. 2026-12-10 to 2026-12-11: [`hashtag-v2.26.2-1`](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-1) (`sha256:09ca54ca1eedde7d26b2447dc0393a89d6ccee512c62d2e256d051a5d37f644f`), without the rate-limit fix. Before that: unchanged upstream Postiz v2.26.2. |
 
 ## Branches
 
