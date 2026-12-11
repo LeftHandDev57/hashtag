@@ -189,6 +189,25 @@ describe('invites: who may join, and nobody without a workspace', () => {
       expect(orgsOf(repo, user.id)).toEqual(['Room 12']);
     });
 
+    it('with an invite to a workspace deleted since: plain sign-up, a workspace of its own', async () => {
+      repo.db.orgs.find((o) => o.id === inviting.id)!.deletedAt = new Date();
+      const first = await signIn(invite('teacher@example.test'));
+      expect(first).toEqual({ token: expect.any(String) });
+      await register(first.token!, 'Room 12', invite('teacher@example.test'));
+      const user = repo.db.users.find((u) => u.providerId === 'p-new');
+      expect(orgsOf(repo, user.id)).toEqual(['Room 12']);
+      expect(repo.db.usedInvites.size).toBe(0);
+    });
+
+    it('whose invited workspace was deleted after the join screen still gets a workspace', async () => {
+      const first = await signIn(invite('teacher@example.test'));
+      expect(first.invite).toEqual({ status: 'join', workspace: 'LeftHandDev' });
+      repo.db.orgs.find((o) => o.id === inviting.id)!.deletedAt = new Date();
+      await register(first.token!, undefined, invite('teacher@example.test'));
+      const user = repo.db.users.find((u) => u.providerId === 'p-new');
+      expect(orgsOf(repo, user.id)).toEqual(['My workspace']);
+    });
+
     it('without an invite works as before', async () => {
       const first = await signIn();
       expect(first).toEqual({ token: expect.any(String) });
@@ -220,6 +239,14 @@ describe('invites: who may join, and nobody without a workspace', () => {
       expect(again.addedOrg).toBe(false);
       expect(again.inviteRefused).toBeUndefined();
       expect(orgsOf(repo, userId)).toEqual(['Room 12', 'LeftHandDev']);
+    });
+
+    it('an invite to a deleted workspace joins nothing and is no "another address" news', async () => {
+      repo.db.orgs.find((o) => o.id === inviting.id)!.deletedAt = new Date();
+      const result = await signIn(invite('teacher@example.test'));
+      expect(result.addedOrg).toBe(false);
+      expect(result.inviteRefused).toBeUndefined();
+      expect(orgsOf(repo, userId)).toEqual(['Room 12']);
     });
 
     it('is told when the invite was for another address, and does not join', async () => {

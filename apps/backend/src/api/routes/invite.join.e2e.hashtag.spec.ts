@@ -172,7 +172,7 @@ describe('an invited first sign-in through the real Nest app', () => {
       },
       body: JSON.stringify({ code: 'code-1', state }),
     });
-    return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie') || '' };
+    return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie') || '', reload: response.headers.get('reload') };
   };
 
   const register = (body: Record<string, any>, org?: string) =>
@@ -246,6 +246,8 @@ describe('an invited first sign-in through the real Nest app', () => {
     expect(again.status).toBe(200);
     expect(again.body).toEqual({ login: true, inviteRefused: true });
     expect(again.cookie).toMatch(/auth=/);
+    // no reload: the sign-in page shows the refusal (its Continue enters the app)
+    expect(again.reload).toBeNull();
     expect(orgsOf(profile.sub)).toEqual(['Room 12']);
   });
 
@@ -254,6 +256,7 @@ describe('an invited first sign-in through the real Nest app', () => {
     await register({ providerToken: first.body.token, company: 'Room 12' });
     const again = await signIn(inviteCookie('TEACHER@example.test'));
     expect(again.body).toEqual({ login: true });
+    expect(again.reload).toBe('true');
     expect(orgsOf(profile.sub)).toEqual(['Room 12', 'LeftHandDev']);
   });
 });

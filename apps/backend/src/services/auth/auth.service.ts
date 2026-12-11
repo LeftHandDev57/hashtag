@@ -226,12 +226,11 @@ export class AuthService {
         invite,
         emailVerified
       );
-      if (!addedOrg) {
-        await this._organizationService.createOrgForUser(
-          joined.id,
-          body.company || 'My workspace'
-        );
-      }
+      // not joined (used up, deleted, plan limit): a workspace of their own
+      await this._organizationService.ensureWorkspace(
+        joined.id,
+        body.company || 'My workspace'
+      );
       this.afterProviderRegistration(joined, providerUser.email, body, ip, userAgent, pixel);
       return { user: joined, addedOrg };
     }
@@ -442,7 +441,7 @@ export class AuthService {
     jwt?: string;
     token?: string;
     addedOrg?: Awaited<ReturnType<OrganizationService['acceptInvite']>>;
-    invite?: { status: 'join'; workspace: string } | { status: 'refused' };
+    invite?: { status: 'join'; workspace: string } | { status: 'refused' } | undefined;
     inviteRefused?: boolean;
   }> {
     const providerInstance = this._providerManager.getProvider(provider);
@@ -513,7 +512,9 @@ export class AuthService {
     // for an invite to this address, or why the invite can't be used
     return {
       token: await this.storeProviderToken(provider, token),
-      ...(invite ? { invite: await this.inviteInfo(user.email, invite, emailVerified) } : {}),
+      ...(invite
+        ? { invite: await this.inviteInfo(user.email, invite, emailVerified) }
+        : {}),
     };
   }
 
@@ -525,8 +526,9 @@ export class AuthService {
     if (!OrganizationService.inviteMatches(email, invite, emailVerified)) {
       return { status: 'refused' as const };
     }
-    const org = await this._organizationService.getOrgById(invite.orgId);
-    return { status: 'join' as const, workspace: org?.name || '' };
+    // a deleted workspace: plain sign-up, nothing to join
+    const org = await this._organizationService.activeOrg(invite.orgId);
+    return org ? { status: 'join' as const, workspace: org.name } : undefined;
   }
 
   private async jwt(user: User) {

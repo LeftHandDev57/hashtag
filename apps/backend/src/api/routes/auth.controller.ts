@@ -441,7 +441,11 @@ export class AuthController {
       }
     }
 
-    response.header('reload', 'true');
+    // haSHtag: a refused invite is shown on the sign-in page first (its
+    // Continue button enters the app); a reload would skip the notice
+    if (!inviteRefused) {
+      response.header('reload', 'true');
+    }
 
     response.status(200).json({
       login: true,

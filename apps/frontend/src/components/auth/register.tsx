@@ -149,7 +149,10 @@ export function RegisterAfter({
   provider: string;
   invite?: InviteInfo;
 }) {
-  const joining = invite?.status === 'join';
+  // the invite can stop working before the form is sent (used, expired):
+  // then the server asks for a workspace name and the form shows the field
+  const [joinFailed, setJoinFailed] = useState(false);
+  const joining = invite?.status === 'join' && !joinFailed;
   const t = useT();
   const {
     isGeneral,
@@ -205,9 +208,18 @@ export function RegisterAfter({
             router.push('/auth/login');
           }
         } else {
-          form.setError('email', {
-            message: await response.text(),
-          });
+          const message = await response.text();
+          if (joining && response.status === 400) {
+            setJoinFailed(true);
+            form.setError('company', {
+              message: `${t(
+                'invite_no_longer_valid',
+                'The invite can no longer be used.'
+              )} ${message}`,
+            });
+            return;
+          }
+          form.setError('email', { message });
         }
       })
       .catch((e) => {
