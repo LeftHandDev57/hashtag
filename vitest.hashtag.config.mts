@@ -14,7 +14,7 @@ const swcDecorators = (): Plugin => ({
   name: 'hashtag-swc-decorators',
   enforce: 'pre',
   async transform(code, id) {
-    if (!/\.ts$/.test(id) || id.includes('/node_modules/')) {
+    if (!/\.tsx?$/.test(id) || id.includes('/node_modules/')) {
       return null;
     }
     const output = await transform(code, {
@@ -22,8 +22,13 @@ const swcDecorators = (): Plugin => ({
       sourceMaps: true,
       jsc: {
         target: 'es2022',
-        parser: { syntax: 'typescript', decorators: true },
-        transform: { legacyDecorator: true, decoratorMetadata: true },
+        parser: { syntax: 'typescript', decorators: true, tsx: id.endsWith('.tsx') },
+        transform: {
+          legacyDecorator: true,
+          decoratorMetadata: true,
+          // the frontend's components (React 19, automatic runtime)
+          react: { runtime: 'automatic' },
+        },
         keepClassNames: true,
       },
     });
@@ -41,10 +46,16 @@ export default defineConfig({
       { find: /^@gitroom\/react\/(.*)$/, replacement: root('libraries/react-shared-libraries/src/$1') },
       { find: /^@gitroom\/plugins\/(.*)$/, replacement: root('libraries/plugins/src/$1') },
       { find: /^@gitroom\/orchestrator\/(.*)$/, replacement: root('apps/orchestrator/src/$1') },
+      { find: /^@gitroom\/frontend\/(.*)$/, replacement: root('apps/frontend/src/$1') },
     ],
   },
   test: {
-    include: ['apps/**/*.hashtag.spec.ts', 'libraries/**/*.hashtag.spec.ts'],
+    include: [
+      'apps/**/*.hashtag.spec.ts',
+      'libraries/**/*.hashtag.spec.ts',
+      // haSHtag: frontend components (jsdom, per file)
+      'apps/frontend/**/*.hashtag.spec.tsx',
+    ],
     environment: 'node',
     setupFiles: [root('vitest.hashtag.setup.ts')],
     testTimeout: 20000,
