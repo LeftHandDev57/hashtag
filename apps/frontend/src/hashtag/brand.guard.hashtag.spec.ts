@@ -115,21 +115,24 @@ describe('the LeftHandDev brand stays on', () => {
       .filter(([, , body]) => /background-image: none !important/.test(body))
       .map(([, selectors]) => selectors)
       .join('\n');
-    // A gradient start fixed to one colour: a hex (`from-[#622aff]`) or a
-    // Tailwind palette colour (`from-purple-500`). Starts on theme tokens
-    // (`from-seventh`, `from-newBgColorInner`) follow the palette already.
-    // The whole file is scanned, so a class list split across lines or
-    // clsx() strings is still caught; hover:/dark: variants are covered by
-    // the base rule dropping the image.
+    const covered = (stop: string) => theme.includes(`[class*='${stop}' i]`);
+    // A gradient stop (from-, via-, to-) fixed to one colour: a hex
+    // (`to-[#8b5cf6]`) or a Tailwind palette colour (`via-purple-500`). Stops
+    // on theme tokens (`from-seventh`) follow the palette already, and
+    // hover:/dark: variants are covered by the base rule dropping the image.
     const palette =
       'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
-    const start = new RegExp(`(?<![\\w:-])from-(\\[#[0-9a-f]{3,8}\\]|(?:${palette})-\\d{2,3})(?![\\w-])`, 'gi');
+    const stop = new RegExp(`(?<![\\w:-])(?:from|via|to)-(?:\\[#[0-9a-f]{3,8}\\]|(?:${palette})-\\d{2,3})(?![\\w-])`, 'gi');
     const missing = walk('apps/frontend/src', /\.tsx$/).flatMap((file) => {
       const source = read(file);
       if (!/bg-gradient-to-|bg-\[(?:linear|radial|conic)-gradient/.test(source)) return [];
-      return [...new Set([...source.matchAll(start)].map((m) => m[1].toLowerCase()))]
-        .filter((colour) => !theme.includes(`[class*='from-${colour}' i]`))
-        .map((colour) => `${file}: from-${colour}`);
+      // One class string at a time: the text between quotes on one line. A
+      // rule on any of its stops flattens the whole gradient; a stop on its
+      // own (a class list split across lines or clsx() strings) needs its own.
+      return [...new Set(source.split(/['"`\n]/))].flatMap((chunk) => {
+        const stops = [...chunk.matchAll(stop)].map((m) => m[0].toLowerCase());
+        return stops.length && !stops.some(covered) ? stops.map((s) => `${file}: ${s}`) : [];
+      });
     });
     expect(missing).toEqual([]);
   });
