@@ -62,7 +62,7 @@ export async function digestEmailWorkflowV2({
         user.user.email,
         toSend.length === 1
           ? toSend[0].title
-          : `[Postiz] Your latest notifications`,
+          : `[haSHtag] Your latest notifications`,
         toSend.map((p) => p.message).join('<br/>') + reviewAsk,
         'bottom'
       );

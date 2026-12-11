@@ -1,9 +1,9 @@
+import { brandTitle } from '@gitroom/frontend/hashtag/brand';
 export const dynamic = 'force-dynamic';
 import { ForgotReturn } from '@gitroom/frontend/components/auth/forgot-return';
 import { Metadata } from 'next';
-import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
 export const metadata: Metadata = {
-  title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Forgot Password`,
+  title: brandTitle('Forgot Password'),
   description: '',
 };
 export default async function Auth(params: {

@@ -1,0 +1,173 @@
+/*
+ * haSHtag theme: the LeftHandDev look (the LeftHandCloud "stronger" palette)
+ * on top of Postiz, in ONE file loaded after Postiz's own styles, so upstream
+ * components stay untouched and an upstream merge rarely conflicts here.
+ *
+ *  - flat and square: no corner radius, no shadows, 1px hairline borders
+ *  - one accent family (pastel blue), the lilac only for highlights
+ *  - Geist (from the geist package, SIL OFL 1.1)
+ *
+ * Source of the colours: lhd-cloud work/palettes.py, preset "stronger".
+ */
+
+:root {
+  --lhd-btn: #7f9fff; /* button fill, both modes */
+  --lhd-btn-hover: #6d8ff7;
+  --lhd-ink: #0b1740; /* text on --lhd-btn: 7:1 */
+}
+
+/* ---------- light ---------- */
+:root .light {
+  --lhd-acc: #2646b5; /* links, focus, active text: 7.6:1 on white */
+  --lhd-chrome: #a9c2ff;
+  --lhd-chrome-ink: #0b1740;
+  --lhd-cont: #d2dfff; /* selected / active surface */
+  --lhd-lilac: #e6dcff;
+  --lhd-lilac-ink: #2c1a6e;
+
+  --new-bgColor: #f3f5f9;
+  --new-btn-primary: var(--lhd-btn);
+  --new-textItemFocused: var(--lhd-acc);
+  --new-boxFocused: var(--lhd-cont);
+  --new-table-text-focused: var(--lhd-acc);
+  --new-ai-btn: var(--lhd-acc);
+  --new-back-drop: #0b1740;
+  --popup-color: rgba(11, 23, 64, 0.25);
+  --menu-shadow: none;
+  --preview-box-shadow: none;
+
+  --color-forth: var(--lhd-acc);
+  --color-seventh: var(--lhd-acc);
+  --color-custom4: var(--lhd-acc);
+  --color-custom7: var(--lhd-acc);
+  --color-custom29: var(--lhd-lilac);
+  --color-custom30: var(--lhd-acc);
+  --color-custom41: var(--lhd-lilac);
+  --color-custom45: var(--lhd-acc);
+  --color-custom51: var(--lhd-acc);
+}
+
+/* ---------- dark ---------- */
+:root .dark {
+  --lhd-acc: #9db4ff; /* 8.9:1 on the dark panels */
+  --lhd-chrome: #1d2f6b;
+  --lhd-chrome-ink: #e6ecff;
+  --lhd-cont: #22367a;
+  --lhd-lilac: #3a2d73;
+  --lhd-lilac-ink: #e6dcff;
+
+  --new-btn-primary: var(--lhd-btn);
+  --new-textItemFocused: #e6ecff;
+  --new-boxFocused: var(--lhd-cont);
+  --new-table-text-focused: var(--lhd-acc);
+  --new-ai-btn: var(--lhd-acc);
+  --new-back-drop: #050a1c;
+  --popup-color: rgba(5, 10, 28, 0.5);
+  --menu-shadow: none;
+  --preview-box-shadow: none;
+
+  --color-forth: var(--lhd-acc);
+  --color-seventh: var(--lhd-acc);
+  --color-custom4: var(--lhd-acc);
+  --color-custom7: var(--lhd-acc);
+  --color-custom29: var(--lhd-lilac);
+  --color-custom30: var(--lhd-acc);
+  --color-custom41: var(--lhd-lilac);
+  --color-custom45: var(--lhd-acc);
+  --color-custom51: var(--lhd-acc);
+}
+
+/* ---------- flat and square, everywhere ---------- */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* ---------- type ---------- */
+body,
+body .font-sans,
+div div .set-font-family {
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif !important;
+}
+
+/* ---------- brand marks ---------- */
+.hashtag-accent {
+  color: var(--lhd-acc);
+}
+.hashtag-wordmark {
+  color: rgb(var(--new-textColor));
+}
+
+/* ---------- buttons on the primary fill get the ink text ---------- */
+.bg-btnPrimary,
+[class^='bg-[#612bd3]' i],
+[class*=' bg-[#612bd3]' i] {
+  background-color: var(--lhd-btn) !important;
+  color: var(--lhd-ink) !important;
+}
+.bg-btnPrimary svg,
+[class^='bg-[#612bd3]' i] svg,
+[class*=' bg-[#612bd3]' i] svg {
+  color: var(--lhd-ink);
+}
+.bg-btnPrimary:hover,
+[class*='hover:bg-[#612bd3]' i]:hover {
+  background-color: var(--lhd-btn-hover) !important;
+}
+
+/* ---------- Postiz's hard-coded purples and pinks, remapped ---------- */
+[class^='bg-[#612bd3]/' i],
+[class*=' bg-[#612bd3]/' i],
+[class^='bg-[#fc69ff]/' i],
+[class*=' bg-[#fc69ff]/' i] {
+  background-color: var(--lhd-cont) !important;
+}
+[class^='bg-[#fc69ff]' i],
+[class*=' bg-[#fc69ff]' i],
+[class^='bg-[#d82d7e]' i],
+[class*=' bg-[#d82d7e]' i] {
+  background-color: var(--lhd-acc) !important;
+}
+[class^='text-[#612bd3]' i],
+[class*=' text-[#612bd3]' i],
+[class^='text-[#fc69ff]' i],
+[class*=' text-[#fc69ff]' i] {
+  color: var(--lhd-acc) !important;
+}
+[class^='border-[#612bd3]' i],
+[class*=' border-[#612bd3]' i],
+[class^='border-[#fc69ff]' i],
+[class*=' border-[#fc69ff]' i],
+[class*='focus:border-[#612bd3]' i]:focus,
+[class*='hover:border-[#612bd3]' i]:hover {
+  border-color: var(--lhd-acc) !important;
+}
+[style*='background-color: rgb(97, 43, 211)' i],
+[style*='background-color:#612bd3' i],
+[style*='background-color: #612bd3' i] {
+  background-color: var(--lhd-btn) !important;
+  color: var(--lhd-ink) !important;
+}
+[fill='#612bd3' i],
+[fill='#612ad5' i],
+[fill='#fc69ff' i] {
+  fill: var(--lhd-acc);
+}
+[stroke='#612bd3' i],
+[stroke='#fc69ff' i] {
+  stroke: var(--lhd-acc);
+}
+
+/* ---------- focus: one visible ring in the accent ---------- */
+:focus-visible {
+  outline: 2px solid var(--lhd-acc) !important;
+  outline-offset: 1px;
+}
+
+/* ---------- the sign-in panel carries the LeftHandDev chrome colour ---------- */
+.hashtag-panel {
+  background-color: var(--lhd-chrome) !important;
+  color: var(--lhd-chrome-ink);
+}
