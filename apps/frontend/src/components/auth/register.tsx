@@ -56,6 +56,13 @@ export function Register() {
   useEffect(() => {
     if (provider && code) {
       load();
+      return;
+    }
+    // haSHtag: a provider without a code is no sign-in to finish (a signed-out
+    // visit to /settings lands here as /auth?provider=GENERIC): go to the
+    // sign-in page instead of spinning forever
+    if (provider) {
+      window.location.replace('/auth/login');
     }
   }, []);
   const load = useCallback(async () => {
