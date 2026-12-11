@@ -390,7 +390,7 @@ export class AuthController {
       req?.cookies?.org
     );
 
-    const { jwt, token, addedOrg } = await this._authService.checkExists(
+    const { jwt, token, addedOrg, invite, inviteRefused } = await this._authService.checkExists(
       provider,
       code,
       redirect_uri,
@@ -401,7 +401,7 @@ export class AuthController {
     );
 
     if (token) {
-      return response.json({ token });
+      return response.json({ token, ...(invite ? { invite } : {}) });
     }
 
     response.cookie('auth', jwt, {
@@ -441,10 +441,15 @@ export class AuthController {
       }
     }
 
-    response.header('reload', 'true');
+    // haSHtag: a refused invite is shown on the sign-in page first (its
+    // Continue button enters the app); a reload would skip the notice
+    if (!inviteRefused) {
+      response.header('reload', 'true');
+    }
 
     response.status(200).json({
       login: true,
+      ...(inviteRefused ? { inviteRefused: true } : {}),
     });
   }
 }

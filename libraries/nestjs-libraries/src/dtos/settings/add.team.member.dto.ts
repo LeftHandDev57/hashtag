@@ -4,13 +4,13 @@ import {
   IsEmail,
   IsIn,
   IsString,
-  ValidateIf,
 } from 'class-validator';
 
 export class AddTeamMemberDto {
+  // haSHtag: an invite only joins the person it was sent to, so it always
+  // names their address (also when the link is only copied)
   @IsDefined()
   @IsEmail()
-  @ValidateIf((o) => o.sendEmail)
   email: string;
 
   @IsString()

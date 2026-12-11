@@ -289,15 +289,14 @@ export class UsersController {
       return response.status(200).json({ id: null });
     }
 
-    const addedOrg = await this._orgService.addUserToOrg(
-      user.id,
-      getOrgFromCookie.id,
-      getOrgFromCookie.orgId,
-      getOrgFromCookie.role
-    );
+    // haSHtag: only an invite for the signed-in user's own address joins
+    const addedOrg = await this._orgService.acceptInvite(user, getOrgFromCookie);
 
     response.status(200).json({
       id: typeof addedOrg !== 'boolean' ? addedOrg.organizationId : null,
+      ...(OrganizationService.inviteMatches(user.email, getOrgFromCookie)
+        ? {}
+        : { refused: 'email' }),
     });
   }
 

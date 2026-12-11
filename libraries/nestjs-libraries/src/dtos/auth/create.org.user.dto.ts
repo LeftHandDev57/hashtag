@@ -41,10 +41,13 @@ export class CreateOrgUserDto {
   @ValidateIf((o) => !o.providerToken)
   email: string;
 
+  // haSHtag: optional after a provider sign-in, where a person joining by
+  // invite has no workspace to name; the server asks for it when needed
   @IsString()
   @IsDefined()
   @MinLength(3)
   @MaxLength(128)
+  @ValidateIf((o) => !o.providerToken || !!o.company)
   company: string;
 
   datafast_visitor_id: string;

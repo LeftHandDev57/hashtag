@@ -473,6 +473,47 @@ export class OrganizationRepository {
     return create;
   }
 
+  // haSHtag: a person who joins a workspace by invite gets no workspace of
+  // their own; they are created like createOrgAndUser's provider user
+  createProviderUser(
+    body: { email: string; provider: string; providerId: string },
+    ip: string,
+    userAgent: string
+  ) {
+    return this._user.model.user.create({
+      data: {
+        activated: true,
+        email: body.email,
+        password: '',
+        providerName: body.provider as any,
+        providerId: body.providerId,
+        timezone: 0,
+        ip,
+        agent: userAgent,
+      },
+    });
+  }
+
+  // haSHtag: a workspace of their own for an existing user (no workspace left,
+  // or an invite that could not be used)
+  createOrgForUser(userId: string, name: string) {
+    return this._organization.model.organization.create({
+      data: {
+        name,
+        apiKey: AuthService.fixedEncryption(makeSecureId(20)),
+        allowTrial: true,
+        isTrailing: true,
+        users: {
+          create: {
+            role: Role.SUPERADMIN,
+            user: { connect: { id: userId } },
+          },
+        },
+      },
+      select: { id: true },
+    });
+  }
+
   async createOrgAndUser(
     body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
     hasEmail: boolean,

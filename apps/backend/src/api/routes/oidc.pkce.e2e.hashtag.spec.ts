@@ -76,7 +76,7 @@ const authorize = (link: string) => {
           id === 'owner-sub' ? { id: 'u1', email: 'owner@example.test', password: '' } : null,
       },
     },
-    { provide: OrganizationService, useValue: {} },
+    { provide: OrganizationService, useValue: { ensureWorkspace: async () => false } },
     { provide: EmailService, useValue: { hasProvider: () => false } },
     { provide: AttributionService, useValue: {} },
     { provide: TrackService, useValue: {} },
