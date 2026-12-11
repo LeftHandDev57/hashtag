@@ -223,3 +223,23 @@ img[src$='/no-channels-colors.svg'] {
 :root .light .text-red-400 {
   color: #b42318 !important;
 }
+
+/* ---------- onboarding wizard: flat buttons, no purple or green gradients ----------
+ * Postiz draws the wizard's Continue buttons as a purple gradient and its
+ * Get Started button as a green one (white on green is 2.5:1). Both become the
+ * flat LeftHandDev button: --lhd-btn with the ink text, 6.9:1 (5.7:1 on hover). */
+[class*='bg-gradient-to-' i][class*='from-[#622aff]' i],
+[class*='bg-gradient-to-' i][class*='from-[#10b981]' i] {
+  background-image: none !important;
+  background-color: var(--lhd-btn) !important;
+  color: var(--lhd-ink) !important;
+}
+[class*='bg-gradient-to-' i][class*='from-[#622aff]' i]:hover,
+[class*='bg-gradient-to-' i][class*='from-[#10b981]' i]:hover {
+  background-color: var(--lhd-btn-hover) !important;
+}
+/* the API tab's lilac text (2.3:1 in light mode) takes the accent: 6.9:1 / 6.5:1 */
+[class*=' text-[#a78bfa]' i],
+[class*='hover:text-[#c4b5fd]' i]:hover {
+  color: var(--lhd-acc) !important;
+}
