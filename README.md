@@ -13,7 +13,7 @@ Postiz is licensed under the **GNU Affero General Public License v3.0**, and so 
 
 | Service | Source |
 |---|---|
-| https://hashtag.lefthanddev.com | Since 2026-12-11: **haSHtag `hashtag-v2.26.2-2`** ([tree](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-2)), image `ghcr.io/lefthanddev57/hashtag:hashtag-v2.26.2-2@sha256:8821d90393ff30f94bd8914ea3fa6896f86b661a9a295d3d09537c48a8d4982f`. Postiz v2.26.2 plus per-workspace app keys (milestone 1), PKCE sign-in (milestone 2) and per-visitor rate limits behind Cloudflare. 2026-12-10 to 2026-12-11: [`hashtag-v2.26.2-1`](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-1) (`sha256:09ca54ca1eedde7d26b2447dc0393a89d6ccee512c62d2e256d051a5d37f644f`), without the rate-limit fix. Before that: unchanged upstream Postiz v2.26.2. |
+| https://hashtag.lefthanddev.com | Since 2026-12-11 04:24Z: **haSHtag `hashtag-v2.26.2-3`** ([tree](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-3)), image `ghcr.io/lefthanddev57/hashtag:hashtag-v2.26.2-3@sha256:d26b559acef496a5244b3f8f57e39558113fe3c82b36c4f82f6b3523c767a599`. Postiz v2.26.2 plus per-workspace app keys (milestone 1), PKCE sign-in (milestone 2), per-visitor rate limits behind Cloudflare, and invites that join only the invited address's account to the inviting workspace. Earlier: [`hashtag-v2.26.2-2`](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-2) (`sha256:8821d903…`, 2026-12-11 02:18Z to 04:24Z), [`hashtag-v2.26.2-1`](https://github.com/LeftHandDev57/hashtag/tree/hashtag-v2.26.2-1) (`sha256:09ca54ca…`, 2026-12-10 to 2026-12-11). Before that: unchanged upstream Postiz v2.26.2. |
 
 ## Branches
 
