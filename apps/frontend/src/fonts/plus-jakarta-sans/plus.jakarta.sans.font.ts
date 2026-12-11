@@ -1,12 +1,4 @@
-import localFont from 'next/font/local';
-
-export const jakartaSans = localFont({
-  src: [
-    { path: './PlusJakartaSans.woff2', weight: '500 700', style: 'normal' },
-    {
-      path: './PlusJakartaSans-Italic.woff2',
-      weight: '500 700',
-      style: 'italic',
-    },
-  ],
-});
+// haSHtag: the LeftHandDev apps use Geist (geist package, SIL OFL 1.1). This
+// keeps upstream's export name, so every component that imports the Postiz
+// font gets Geist without touching it.
+export { GeistSans as jakartaSans } from 'geist/font/sans';
