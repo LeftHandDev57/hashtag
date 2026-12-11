@@ -68,12 +68,21 @@ export class OrganizationService {
     if (!OrganizationService.inviteMatches(user.email, invite, emailVerified)) {
       return false as const;
     }
+    // a workspace deleted since the invite was sent can't be joined
+    if (!(await this.activeOrg(invite.orgId))) {
+      return false as const;
+    }
     return this._organizationRepository.addUserToOrg(
       user.id,
       invite.id,
       invite.orgId,
       invite.role
     );
+  }
+
+  async activeOrg(id: string) {
+    const org = await this._organizationRepository.getOrgById(id);
+    return org && !org.deletedAt ? org : undefined;
   }
 
   createProviderUser(
