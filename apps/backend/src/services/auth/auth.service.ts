@@ -60,7 +60,7 @@ export class AuthService {
     body: CreateOrgUserDto | LoginUserDto,
     ip: string,
     userAgent: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string },
+    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string; email?: string },
     pixel?: ReturnType<TrackService['identify']>
   ) {
     if (provider === Provider.LOCAL) {
@@ -437,7 +437,7 @@ export class AuthService {
     state?: string,
     stateCookie?: string,
     bindingCookie?: string,
-    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
+    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string; email?: string }
   ): Promise<{
     jwt?: string;
     token?: string;

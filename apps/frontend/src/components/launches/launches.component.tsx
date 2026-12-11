@@ -615,7 +615,11 @@ export const LaunchesComponent = () => {
       return;
     }
     if (search.get('msg')) {
-      toast.show(search.get('msg')!, 'success');
+      // haSHtag: a refusal (e.g. an invite for another address) is a warning
+      toast.show(
+        search.get('msg')!,
+        search.get('msgType') === 'warning' ? 'warning' : 'success'
+      );
       window?.opener?.postMessage(
         {
           msg: search.get('msg')!,

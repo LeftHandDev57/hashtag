@@ -157,7 +157,7 @@ export async function proxy(request: NextRequest) {
           new URL(
             `/launches?msg=${encodeURIComponent(
               'This invite was sent to another email address, so it was not used.'
-            )}`,
+            )}&msgType=warning`,
             nextUrl.href
           )
         );
