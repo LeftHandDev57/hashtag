@@ -181,6 +181,10 @@ export function RegisterAfter({
       provider: provider,
     },
   });
+  // haSHtag: read the errors here so a setError re-renders the form, also
+  // for a field that only mounts with it (the workspace name after a failed
+  // join); react-hook-form updates only what was read during render
+  const { errors: formErrors } = form.formState;
   const fetchData = useFetch();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
