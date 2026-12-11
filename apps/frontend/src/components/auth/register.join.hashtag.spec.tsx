@@ -22,7 +22,8 @@ vi.mock('@gitroom/react/helpers/variable.context', () => ({
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+let search = new URLSearchParams();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => search }));
 vi.mock('next/dynamic', () => ({ default: (): (() => null) => (): null => null }));
 vi.mock('next/link', () => ({ default: (p: any) => React.createElement('a', p, p.children) }));
 vi.mock('react-use-cookie', () => ({ default: () => [''] }));
@@ -57,5 +58,31 @@ describe('sign-up after a provider sign-in with an invite', () => {
     await waitFor(() =>
       expect(screen.getByText(/The invite can no longer be used\. Enter a name for your workspace/)).toBeTruthy()
     );
+  });
+});
+
+describe('the sign-up page with a provider but no code', () => {
+  afterEach(() => cleanup());
+
+  it('a signed-out visit to /settings (/auth?provider=GENERIC) goes to the sign-in page, not a spinner', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace, assign: vi.fn() });
+    search = new URLSearchParams('provider=GENERIC');
+    const { Register } = await import('@gitroom/frontend/components/auth/register');
+    render(React.createElement(Register));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/auth/login'));
+    vi.unstubAllGlobals();
+  });
+
+  it('with a code it finishes the sign-in as before', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace, assign: vi.fn() });
+    search = new URLSearchParams('provider=GENERIC&code=c1&state=s1');
+    const { Register } = await import('@gitroom/frontend/components/auth/register');
+    render(React.createElement(Register));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(replace).not.toHaveBeenCalledWith('/auth/login');
+    vi.unstubAllGlobals();
+    search = new URLSearchParams();
   });
 });
