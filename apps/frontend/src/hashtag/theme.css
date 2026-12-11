@@ -30,7 +30,7 @@
   --new-textItemFocused: var(--lhd-acc);
   --new-boxFocused: var(--lhd-cont);
   --new-table-text-focused: var(--lhd-acc);
-  --new-ai-btn: var(--lhd-acc);
+  --new-ai-btn: var(--lhd-btn);
   --new-back-drop: #0b1740;
   --popup-color: rgba(11, 23, 64, 0.25);
   --menu-shadow: none;
@@ -60,7 +60,7 @@
   --new-textItemFocused: #e6ecff;
   --new-boxFocused: var(--lhd-cont);
   --new-table-text-focused: var(--lhd-acc);
-  --new-ai-btn: var(--lhd-acc);
+  --new-ai-btn: var(--lhd-btn);
   --new-back-drop: #050a1c;
   --popup-color: rgba(5, 10, 28, 0.5);
   --menu-shadow: none;
@@ -82,7 +82,13 @@
 *::before,
 *::after {
   border-radius: 0 !important;
-  box-shadow: none !important;
+  /* no drop shadows; Tailwind rings (outlines drawn with box-shadow) stay */
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000) !important;
+}
+.menu-shadow,
+.shadow-menu,
+.dropdown-menu {
+  border: 1px solid var(--new-border) !important;
 }
 
 /* ---------- type ---------- */
@@ -107,17 +113,38 @@ div div .set-font-family {
 .bg-forth,
 .bg-seventh,
 .bg-btnPrimary,
+.bg-ai,
 [class^='bg-[#612bd3]' i],
-[class*=' bg-[#612bd3]' i] {
+[class*=' bg-[#612bd3]' i],
+[class*=' !bg-[#612bd3]' i],
+[class^='bg-[#fc69ff]' i],
+[class*=' bg-[#fc69ff]' i],
+[class^='bg-[#d82d7e]' i],
+[class*=' bg-[#d82d7e]' i] {
   background-color: var(--lhd-btn) !important;
   color: var(--lhd-ink) !important;
 }
+/* 2. text and icons INSIDE a button fill that set their own white */
 .bg-forth svg,
 .bg-seventh svg,
 .bg-btnPrimary svg,
+.bg-ai svg,
 [class^='bg-[#612bd3]' i] svg,
-[class*=' bg-[#612bd3]' i] svg {
-  color: var(--lhd-ink);
+[class*=' bg-[#612bd3]' i] svg,
+.bg-forth [class*='text-white'],
+.bg-seventh [class*='text-white'],
+.bg-btnPrimary [class*='text-white'],
+.bg-ai [class*='text-white'],
+[class*='bg-[#612bd3]' i]:not([class*='bg-[#612bd3]/' i]) [class*='text-white'],
+[class*='bg-[#fc69ff]' i]:not([class*='bg-[#fc69ff]/' i]) [class*='text-white'],
+[class*='bg-[#d82d7e]' i] [class*='text-white'],
+.forceChange .changeColor {
+  color: var(--lhd-ink) !important;
+}
+[class*='bg-[#fc69ff]' i]:not([class*='bg-[#fc69ff]/' i]) svg,
+[class*='bg-[#d82d7e]' i] svg,
+.bg-ai svg {
+  stroke: currentColor;
 }
 .bg-btnPrimary:hover,
 [class*='hover:bg-[#612bd3]' i]:hover {
@@ -130,17 +157,15 @@ div div .set-font-family {
 [class^='bg-[#fc69ff]/' i],
 [class*=' bg-[#fc69ff]/' i] {
   background-color: var(--lhd-cont) !important;
-}
-[class^='bg-[#fc69ff]' i],
-[class*=' bg-[#fc69ff]' i],
-[class^='bg-[#d82d7e]' i],
-[class*=' bg-[#d82d7e]' i] {
-  background-color: var(--lhd-acc) !important;
+  color: var(--lhd-acc) !important;
 }
 [class^='text-[#612bd3]' i],
 [class*=' text-[#612bd3]' i],
 [class^='text-[#fc69ff]' i],
-[class*=' text-[#fc69ff]' i] {
+[class*=' text-[#fc69ff]' i],
+[class*=' !text-[#fc69ff]' i],
+[class*=' !text-[#612bd3]' i],
+.text-btnPrimary {
   color: var(--lhd-acc) !important;
 }
 [class^='border-[#612bd3]' i],
