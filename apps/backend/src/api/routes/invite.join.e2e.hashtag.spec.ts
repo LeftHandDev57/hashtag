@@ -194,6 +194,11 @@ describe('an invited first sign-in through the real Nest app', () => {
     expect(done.headers.getSetCookie().join('\n')).toMatch(/^auth=/m);
     expect(done.headers.getSetCookie().join('\n')).toContain(`showorg=${ownerOrg}`);
     expect(orgsOf(profile.sub)).toEqual(['LeftHandDev']);
+
+    // the org cookie stays for two days: the next sign-in is a plain one
+    const next = await signIn(org);
+    expect(next.body).toEqual({ login: true });
+    expect(orgsOf(profile.sub)).toEqual(['LeftHandDev']);
   });
 
   it('an invite for another address: refused, and a workspace name is required', async () => {
