@@ -109,21 +109,51 @@ describe('the LeftHandDev brand stays on', () => {
     for (const colour of ['#7f9fff', '#0b1740', '#2646b5', '#9db4ff']) expect(theme).toContain(colour);
   });
 
-  it('every hard-coded gradient button in the frontend is flattened by the theme', () => {
+  it('every gradient with a fixed colour in the frontend is flattened by the theme', () => {
     // the selectors of the rules that drop the gradient image
     const theme = [...read('apps/frontend/src/hashtag/theme.css').toLowerCase().matchAll(/([^{}]*)\{([^}]*)\}/g)]
       .filter(([, , body]) => /background-image: none !important/.test(body))
       .map(([, selectors]) => selectors)
       .join('\n');
-    const missing = walk('apps/frontend/src', /\.tsx$/).flatMap((file) =>
-      read(file)
-        .split('\n')
-        .filter((line) => line.includes('bg-gradient-to-'))
-        .flatMap((line) => [...line.matchAll(/(?<![\w:-])from-\[(#[0-9a-f]{3,8})\]/gi)])
-        .map((m) => m[1].toLowerCase())
-        .filter((hex) => !theme.includes(`[class*='from-[${hex}]' i]`))
-        .map((hex) => `${file}: from-[${hex}]`)
-    );
+    // A gradient start fixed to one colour: a hex (`from-[#622aff]`) or a
+    // Tailwind palette colour (`from-purple-500`). Starts on theme tokens
+    // (`from-seventh`, `from-newBgColorInner`) follow the palette already.
+    // The whole file is scanned, so a class list split across lines or
+    // clsx() strings is still caught; hover:/dark: variants are covered by
+    // the base rule dropping the image.
+    const palette =
+      'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+    const start = new RegExp(`(?<![\\w:-])from-(\\[#[0-9a-f]{3,8}\\]|(?:${palette})-\\d{2,3})(?![\\w-])`, 'gi');
+    const missing = walk('apps/frontend/src', /\.tsx$/).flatMap((file) => {
+      const source = read(file);
+      if (!/bg-gradient-to-|bg-\[(?:linear|radial|conic)-gradient/.test(source)) return [];
+      return [...new Set([...source.matchAll(start)].map((m) => m[1].toLowerCase()))]
+        .filter((colour) => !theme.includes(`[class*='from-${colour}' i]`))
+        .map((colour) => `${file}: from-${colour}`);
+    });
     expect(missing).toEqual([]);
+  });
+
+  it('no arbitrary gradient class in the frontend uses a fixed hue (greys and white are fine)', () => {
+    // bg-[linear-gradient(...)] has no from-/to- for a theme rule to hook on,
+    // so a coloured one would slip past the theme; only neutral ones may stay
+    const channels = (colour: string): number[] => {
+      if (colour.startsWith('#')) {
+        const hex = colour.length <= 5 ? colour.slice(1, 4).replace(/./g, (c) => c + c) : colour.slice(1, 7);
+        return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      }
+      return colour.match(/\d+/g)!.slice(0, 3).map(Number);
+    };
+    const offenders = walk('apps/frontend/src', /\.tsx$/).flatMap((file) =>
+      [...read(file).matchAll(/bg-\[(?:linear|radial|conic)-gradient\([^\]]*\]/gi)]
+        .filter((m) =>
+          [...m[0].matchAll(/#[0-9a-f]{3,8}\b|rgba?\(\s*\d+\s*[,_]\s*\d+\s*[,_]\s*\d+/gi)].some((c) => {
+            const [r, g, b] = channels(c[0]);
+            return Math.max(r, g, b) - Math.min(r, g, b) > 16;
+          })
+        )
+        .map((m) => `${file}: ${m[0]}`)
+    );
+    expect(offenders).toEqual([]);
   });
 });
