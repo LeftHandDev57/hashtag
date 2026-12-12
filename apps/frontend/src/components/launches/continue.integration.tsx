@@ -14,6 +14,11 @@ import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import { Row } from '@gitroom/frontend/components/launches/connect.link';
 import useSWR from 'swr';
 import { PASTED_STATE } from '@gitroom/frontend/components/settings/app.keys.component';
+import {
+  STORED,
+  dropConnectForm,
+  readConnectForm,
+} from '@gitroom/frontend/hashtag/connect.form';
 
 interface TwoStepState {
   integrationId: string;
@@ -95,6 +100,11 @@ export const ContinueIntegration: FC<{
     [logged, push]
   );
   const modifiedParams = useMemo(() => {
+    // haSHtag: a connect form (Bluesky's password, the extension's cookies)
+    // comes from this tab's storage, kept for this state only
+    if (searchParams.code === STORED && searchParams.state) {
+      return { ...searchParams, code: readConnectForm(searchParams.state) };
+    }
     if (provider === 'mewe') {
       return {
         state: searchParams.state || '',
@@ -171,6 +181,9 @@ export const ContinueIntegration: FC<{
         try {
           sessionStorage.removeItem(PASTED_STATE);
         } catch {}
+      }
+      if (searchParams.code === STORED) {
+        dropConnectForm();
       }
 
       // If public endpoint fails with specific errors, try authenticated endpoint
