@@ -20,6 +20,10 @@ import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
+import {
+  connectFormUrl,
+  keepConnectForm,
+} from '@gitroom/frontend/hashtag/connect.form';
 const resolver = classValidatorResolver(ApiKeyDto);
 
 export const useAddProvider = (update?: () => void, invite?: boolean) => {
@@ -220,10 +224,11 @@ export const CustomVariables: FC<{
       }
       const { url } = await response.json();
       modals.closeAll();
+      // haSHtag: the form (a password) goes through this tab's storage,
+      // never the address
+      keepConnectForm(url, data);
       gotoUrl(
-        `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
-          JSON.stringify(data)
-        ).toString('base64')}${onboarding ? '&onboarding=true' : ''}`
+        connectFormUrl(identifier, url, onboarding ? '&onboarding=true' : '')
       );
     },
     [variables, onboarding]
@@ -398,9 +403,13 @@ export const useExtensionConnect = () => {
         }
         const { url } = await response.json();
         modal.closeAll();
-        window.location.href = `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
-          JSON.stringify(cookieResponse.cookies)
-        ).toString('base64')}${params.onboarding ? '&onboarding=true' : ''}`;
+        // haSHtag: the cookies go through this tab's storage, never the address
+        keepConnectForm(url, cookieResponse.cookies);
+        window.location.href = connectFormUrl(
+          identifier,
+          url,
+          params.onboarding ? '&onboarding=true' : ''
+        );
       } catch {
         toaster.show(
           t(
