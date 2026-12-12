@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
+import { join } from 'node:path';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import {
   CONNECT_FORM,
@@ -113,7 +113,8 @@ describe('a connect form never travels in the page address', () => {
 
   it('no connect address in the frontend is built with a form or cookies in it', () => {
     const file = readFileSync(
-      fileURLToPath(new URL('../components/launches/add.provider.component.tsx', import.meta.url)),
+      // vitest runs from the repo root (pnpm run test:hashtag)
+      join(process.cwd(), 'apps/frontend/src/components/launches/add.provider.component.tsx'),
       'utf8'
     );
     // upstream's `...?state=${url}&code=${Buffer.from(JSON.stringify(...))...}`
