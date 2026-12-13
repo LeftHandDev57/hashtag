@@ -752,6 +752,7 @@ export const LaunchesComponent = () => {
                 {sortedIntegrations?.length > 0 && <NewPost />}
                 {sortedIntegrations?.length > 0 &&
                   user?.tier?.ai &&
+                  !!user?.aiKey &&
                   billingEnabled && <GeneratorComponent />}
               </div>
             </div>

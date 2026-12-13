@@ -24,6 +24,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { AgentGraphService } from '@gitroom/nestjs-libraries/agent/agent.graph.service';
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 import { Response } from 'express';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { ShortLinkService } from '@gitroom/nestjs-libraries/short-linking/short.link.service';
@@ -49,7 +50,8 @@ export class PostsController {
     private _postsService: PostsService,
     private _agentGraphService: AgentGraphService,
     private _shortLinkService: ShortLinkService,
-    private _extractContentService: ExtractContentService
+    private _extractContentService: ExtractContentService,
+    private _aiKeys: AiKeysService
   ) {}
 
   @Get('/:id/statistics')
@@ -294,6 +296,8 @@ export class PostsController {
     @Body() body: GeneratorDto,
     @Res({ passthrough: false }) res: Response
   ) {
+    // haSHtag: refused before the stream starts, as a normal error answer
+    await this._aiKeys.requireKey(org.id);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     try {
       for await (const event of this._agentGraphService.start(org.id, body)) {
@@ -341,6 +345,6 @@ export class PostsController {
     @GetOrgFromRequest() org: Organization,
     @Body() body: SeparatePostsDto
   ) {
-    return this._postsService.separatePosts(body.content, body.len);
+    return this._postsService.separatePosts(org.id, body.content, body.len);
   }
 }

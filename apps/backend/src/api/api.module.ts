@@ -59,10 +59,12 @@ import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.pr
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 import { ProviderAppKeysMiddleware } from '@gitroom/backend/services/auth/provider.app.keys.middleware';
 import { ProviderCredentialsController } from '@gitroom/backend/api/routes/provider.credentials.controller';
+import { AiKeyController } from '@gitroom/backend/api/routes/ai.key.controller';
 
 const authenticatedController = [
   UsersController,
   ProviderCredentialsController,
+  AiKeyController,
   AnalyticsController,
   IntegrationsController,
   SettingsController,

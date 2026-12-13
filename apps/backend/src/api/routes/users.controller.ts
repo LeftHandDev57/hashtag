@@ -1,3 +1,4 @@
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 import {
   Body,
   Controller,
@@ -47,7 +48,8 @@ export class UsersController {
     private _authService: AuthService,
     private _orgService: OrganizationService,
     private _userService: UsersService,
-    private _trackService: TrackService
+    private _trackService: TrackService,
+    private _aiKeys: AiKeysService
   ) {}
 
   @Get('/chatbase-token')
@@ -121,6 +123,8 @@ export class UsersController {
         : organization?.isTrailing,
       allowTrial: organization?.allowTrial,
       streakSince: organization?.streakSince || null,
+      // haSHtag: whether this workspace turned AI on with its own key
+      aiKey: await this._aiKeys.hasKey(organization?.id),
       publicApi: (await this._orgService.canSeeApiKey(
         organization.id,
         !!user.isSuperAdmin,

@@ -1,4 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { ApplicationFailure } from '@temporalio/common';
+import {
+  AI_OFF_MESSAGE,
+  AiNotConfigured,
+} from '@gitroom/nestjs-libraries/openai/ai.keys';
 import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import {
@@ -22,6 +27,16 @@ export class AutopostActivity {
 
   @ActivityMethod()
   async autoPost(id: string) {
-    return this._autoPostService.startAutopost(id)
+    try {
+      return await this._autoPostService.startAutopost(id);
+    } catch (err) {
+      // haSHtag: a workspace without its own AI key can't run an AI autopost.
+      // Say so once and don't retry: the next hourly run tries again.
+      if (err instanceof AiNotConfigured) {
+        console.warn(`Autopost ${id} skipped: ${AI_OFF_MESSAGE}`);
+        throw ApplicationFailure.nonRetryable(AI_OFF_MESSAGE, 'ai_not_configured');
+      }
+      throw err;
+    }
   }
 }

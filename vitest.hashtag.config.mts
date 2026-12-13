@@ -19,6 +19,9 @@ const swcDecorators = (): Plugin => ({
     }
     const output = await transform(code, {
       filename: id,
+      // the orchestrator's .swcrc points at upstream's own machine; this
+      // config is complete on its own
+      swcrc: false,
       sourceMaps: true,
       jsc: {
         target: 'es2022',

@@ -46,6 +46,8 @@ import { SignatureService } from '@gitroom/nestjs-libraries/database/prisma/sign
 import { ProviderCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/provider.credential.repository';
 import { ProviderCredentialService } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/provider.credential.service';
 import { SharedProviderCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/shared.provider.credential.repository';
+import { AiCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/ai-credentials/ai.credential.repository';
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
 import { SetsService } from '@gitroom/nestjs-libraries/database/prisma/sets/sets.service';
@@ -100,6 +102,8 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     ProviderCredentialRepository,
     SharedProviderCredentialRepository,
     ProviderCredentialService,
+    AiCredentialRepository,
+    AiKeysService,
     MediaService,
     MediaRepository,
     AgenciesService,

@@ -6,7 +6,6 @@ import { END, START, StateGraph } from '@langchain/langgraph';
 import { AutoPost, Integration } from '@prisma/client';
 import { BaseMessage } from '@langchain/core/messages';
 import striptags from 'striptags';
-import { ChatOpenAI } from '@langchain/openai';
 import { JSDOM } from 'jsdom';
 import { z } from 'zod';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
@@ -20,6 +19,7 @@ import {
   organizationId,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 const parser = new Parser();
@@ -38,10 +38,6 @@ interface WorkflowChannelsState {
   };
 }
 
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
-});
 
 const generateContent = z.object({
   socialMediaPostContent: z
@@ -63,7 +59,8 @@ export class AutopostService {
     private _temporalService: TemporalService,
     private _integrationService: IntegrationService,
     private _postsService: PostsService,
-    private _openaiService: OpenaiService
+    private _openaiService: OpenaiService,
+    private _aiKeys: AiKeysService
   ) {}
 
   async stopAll(org: string) {
@@ -252,6 +249,8 @@ export class AutopostService {
       };
     }
 
+    // haSHtag: the autopost's own workspace key, or AiNotConfigured
+    const model = await this._aiKeys.chatModel(state.body.organizationId);
     const structuredOutput = model.withStructuredOutput(generateContent);
     const { socialMediaPostContent } = await ChatPromptTemplate.fromTemplate(
       `
@@ -279,6 +278,7 @@ export class AutopostService {
   }
 
   async generatePicture(state: WorkflowChannelsState) {
+    const model = await this._aiKeys.chatModel(state.body.organizationId);
     const structuredOutput = model.withStructuredOutput(dallePrompt);
     const { generatedTextToBeSentToDallE } =
       await ChatPromptTemplate.fromTemplate(
@@ -295,6 +295,7 @@ export class AutopostService {
         });
 
     const generatedImage = await this._openaiService.generateImage(
+      state.body.organizationId,
       generatedTextToBeSentToDallE
     );
     const image = await this.storage.uploadSimple(

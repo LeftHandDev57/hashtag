@@ -1,17 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { BaseMessage, HumanMessage } from '@langchain/core/messages';
-import { END, START, StateGraph } from '@langchain/langgraph';
-import { ChatOpenAI } from '@langchain/openai';
+import { BaseMessage } from '@langchain/core/messages';
+import { StateGraph } from '@langchain/langgraph';
+import { AiNotConfigured } from '@gitroom/nestjs-libraries/openai/ai.keys';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
 import { agentCategories } from '@gitroom/nestjs-libraries/agent/agent.categories';
 import { z } from 'zod';
 import { agentTopics } from '@gitroom/nestjs-libraries/agent/agent.topics';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
-});
+// haSHtag: this graph is only reached from POST /public/agent, which has no
+// workspace and so no AI key of anyone's: it is turned off. The route refuses,
+// newPost refuses, and the model refuses too.
+const model = {
+  withStructuredOutput(..._args: unknown[]): never {
+    throw new AiNotConfigured();
+  },
+};
 
 interface WorkflowChannelsState {
   messages: BaseMessage[];
@@ -113,22 +117,8 @@ You are an assistant that get a social media post and extract the hook, the hook
     return {};
   }
 
-  newPost(post: string) {
-    const state = AgentGraphInsertService.state();
-    const workflow = state
-      .addNode('find-category', this.findCategory)
-      .addNode('find-topic', this.findTopic)
-      .addNode('find-hook', this.findHook)
-      .addNode('save-post', this.savePost.bind(this))
-      .addEdge(START, 'find-category')
-      .addEdge('find-category', 'find-topic')
-      .addEdge('find-topic', 'find-hook')
-      .addEdge('find-hook', 'save-post')
-      .addEdge('save-post', END);
-
-    const app = workflow.compile();
-    return app.invoke({
-      messages: [new HumanMessage(post)],
-    });
+  // haSHtag: off (see the model above); the graph's nodes stay for upstream
+  newPost(_post: string): never {
+    throw new AiNotConfigured();
   }
 }
