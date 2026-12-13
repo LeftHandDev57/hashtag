@@ -90,6 +90,8 @@ describe('ProviderCredentialsController', () => {
       deleteCredentials: async (...args: any[]) => {
         calls.push(['delete', ...args]);
       },
+      // the shared app's state: no workspace argument, set or not only
+      sharedStatus: async () => ({ facebook: true }),
     };
     controller = new ProviderCredentialsController(
       service as any,
@@ -134,6 +136,7 @@ describe('ProviderCredentialsController', () => {
     );
     expect(JSON.stringify(list)).not.toContain(SECRET);
     expect(saved).toEqual({ saved: true });
+    expect(list.shared).toEqual({ facebook: true });
   });
 
   it('refuses unknown key sets', async () => {
