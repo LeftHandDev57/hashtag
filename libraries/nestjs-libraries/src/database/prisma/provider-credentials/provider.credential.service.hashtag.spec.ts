@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderCredentialService } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/provider.credential.service';
 import { ProviderCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/provider.credential.repository';
+import { SharedProviderCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/shared.provider.credential.repository';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
 import {
   getProviderAppKeys,
@@ -110,7 +111,16 @@ describe('ProviderCredentialService', () => {
     await encryption.onModuleInit();
     service = new ProviderCredentialService(
       new ProviderCredentialRepository(prisma as any),
-      encryption
+      encryption,
+      // no shared app here: these tests are about each workspace's own keys
+      new SharedProviderCredentialRepository({
+        model: {
+          sharedProviderCredential: {
+            findUnique: async () => null,
+            findMany: async () => [],
+          },
+        },
+      } as any)
     );
     service.onModuleInit();
 

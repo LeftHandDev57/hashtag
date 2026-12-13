@@ -30,6 +30,8 @@ interface SavedKeys {
 interface AppKeysResponse {
   available: AvailableKeys[];
   saved: SavedKeys[];
+  // LeftHandDev's shared app per network: set or not, never a value
+  shared?: Record<string, boolean>;
 }
 
 export const PASTED_STATE = 'hashtag-pasted-state';
@@ -57,8 +59,9 @@ const errorOf = async (response: Response, fallback: string) => {
 const AppKeysBox: FC<{
   available: AvailableKeys;
   saved?: SavedKeys;
+  shared?: boolean;
   onChange: () => void;
-}> = ({ available, saved, onChange }) => {
+}> = ({ available, saved, shared, onChange }) => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
@@ -165,6 +168,27 @@ const AppKeysBox: FC<{
           {t('app_keys_used_by', 'Used by')}:{' '}
           {available.providers.map((p) => p.name.replace('\n', ' ')).join(', ')}
         </div>
+        {shared !== undefined && (
+          <div
+            className="text-[12px] text-customColor18"
+            data-testid={`shared-app-${available.id}`}
+          >
+            {t('shared_app', "LeftHandDev's shared app")}:{' '}
+            {shared ? t('shared_app_set', 'set') : t('shared_app_not_set', 'not set')}
+            {'. '}
+            {saved
+              ? t(
+                  'shared_app_overridden',
+                  "This workspace's own keys below are used instead."
+                )
+              : shared
+              ? t(
+                  'shared_app_in_use',
+                  'Channels connect through it. Keys saved below would replace it for this workspace.'
+                )
+              : ''}
+          </div>
+        )}
       </div>
 
       <Input
@@ -286,7 +310,7 @@ export const AppKeysComponent = () => {
       <div className="text-[12px] text-customColor18">
         {t(
           'app_keys_description',
-          "This workspace posts through its own developer apps. Channels of a network can only connect once its app keys are saved here; they are never shared with other workspaces."
+          "This workspace posts through developer apps. Keys saved here are this workspace's own and are never shared with other workspaces; for Facebook and Instagram, LeftHandDev's shared app is used when none are saved."
         )}
       </div>
       {data.available.map((available) => (
@@ -294,6 +318,7 @@ export const AppKeysComponent = () => {
           key={available.id}
           available={available}
           saved={data.saved.find((s) => s.credentials === available.id)}
+          shared={data.shared?.[available.id]}
           onChange={() => mutate()}
         />
       ))}
