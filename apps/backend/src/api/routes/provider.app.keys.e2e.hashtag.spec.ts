@@ -16,6 +16,7 @@ import { PermissionsService } from '@gitroom/backend/services/auth/permissions/p
 import { ProviderAppKeysMiddleware } from '@gitroom/backend/services/auth/provider.app.keys.middleware';
 import { ProviderCredentialService } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/provider.credential.service';
 import { ProviderCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/provider.credential.repository';
+import { SharedProviderCredentialRepository } from '@gitroom/nestjs-libraries/database/prisma/provider-credentials/shared.provider.credential.repository';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
@@ -69,6 +70,11 @@ const table = {
       },
       deleteMany: async () => ({ count: 0 }),
     },
+    // no shared app in this file (see shared.app.keys.e2e.hashtag.spec.ts)
+    sharedProviderCredential: {
+      findUnique: async () => null,
+      findMany: async () => [],
+    },
   },
 };
 
@@ -79,6 +85,7 @@ const table = {
     PermissionsService,
     ProviderCredentialService,
     ProviderCredentialRepository,
+    SharedProviderCredentialRepository,
     EncryptionService,
     IntegrationManager,
     { provide: PrismaRepository, useValue: table },

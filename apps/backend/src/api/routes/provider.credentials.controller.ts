@@ -37,6 +37,8 @@ export class ProviderCredentialsController {
     return {
       available: this._integrationManager.getAppCredentialsList(),
       saved: await this._providerCredentialService.listCredentials(org.id),
+      // LeftHandDev's shared app: set or not, nothing else
+      shared: await this._providerCredentialService.sharedStatus(),
     };
   }
 
