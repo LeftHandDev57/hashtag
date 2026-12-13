@@ -22,6 +22,8 @@ import { Request, Response } from 'express';
 import { RequestContext } from '@mastra/core/di';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { AiKeysService, AI_MODEL } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
+import { AI_OFF_MESSAGE } from '@gitroom/nestjs-libraries/openai/ai.keys';
 
 export type ChannelsContext = {
   integrations: string;
@@ -43,15 +45,25 @@ const copilotCors = () => ({
 export class CopilotController {
   constructor(
     private _subscriptionService: SubscriptionService,
-    private _mastraService: MastraService
+    private _mastraService: MastraService,
+    private _aiKeys: AiKeysService
   ) {}
+
+  // haSHtag: AI runs only on the workspace's own OpenAI key
+  private async refuseWithoutKey(organization: Organization, res: Response) {
+    if (await this._aiKeys.hasKey(organization?.id)) {
+      return false;
+    }
+    res.status(400).json({ statusCode: 400, message: AI_OFF_MESSAGE });
+    return true;
+  }
   @Post('/chat')
-  chatAgent(@Req() req: Request, @Res() res: Response) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+  async chatAgent(
+    @Req() req: Request,
+    @Res() res: Response,
+    @GetOrgFromRequest() organization: Organization
+  ) {
+    if (await this.refuseWithoutKey(organization, res)) {
       return;
     }
 
@@ -60,7 +72,8 @@ export class CopilotController {
       cors: copilotCors(),
       runtime: new CopilotRuntime(),
       serviceAdapter: new OpenAIAdapter({
-        model: 'gpt-6.2-sol',
+        model: AI_MODEL,
+        openai: (await this._aiKeys.openai(organization.id)) as any,
       }),
     });
 
@@ -74,11 +87,7 @@ export class CopilotController {
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+    if (await this.refuseWithoutKey(organization, res)) {
       return;
     }
     const mastra = await this._mastraService.mastra();
@@ -106,7 +115,8 @@ export class CopilotController {
       cors: copilotCors(),
       runtime,
       serviceAdapter: new OpenAIAdapter({
-        model: 'gpt-6.2-sol',
+        model: AI_MODEL,
+        openai: (await this._aiKeys.openai(organization.id)) as any,
       }),
     });
 

@@ -40,6 +40,7 @@ model Organization {
   sets                Sets[]
   signatures          Signatures[]
   providerCredentials ProviderCredential[]
+  aiCredential        AiCredential?
   subscription        Subscription?
   tags                Tags[]
   thirdParty          ThirdParty[]
@@ -457,6 +458,19 @@ model SharedProviderCredential {
   configId     String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+// haSHtag: a workspace's own OpenAI key. AI is off for a workspace until one
+// of its admins saves a key here; there is no install-wide key and no
+// fallback. The key is encrypted and never sent back.
+model AiCredential {
+  id             String       @id @default(uuid())
+  organizationId String       @unique
+  apiKey         String
+  updatedById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }
 
 model Signatures {

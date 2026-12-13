@@ -1,12 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import OpenAI from 'openai';
 import { shuffle } from 'lodash';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-});
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 
 const PicturePrompt = z.object({
   prompt: z.string(),
@@ -29,16 +25,22 @@ const ClipsPrompt = z.object({
   ),
 });
 
+// haSHtag: every method works for one workspace and uses that workspace's own
+// OpenAI key (AiKeysService); without one it refuses with AiNotConfigured.
 @Injectable()
 export class OpenaiService {
+  constructor(private _aiKeys: AiKeysService) {}
+
   // The model answers with line numbers and not times, so a clip can only
   // start and end where the transcript really has a boundary
   async pickClips(
+    orgId: string | undefined,
     title: string,
     language: string,
     segments: { start: number; end: number; text: string }[],
     maxClips: number
   ) {
+    const openai = await this._aiKeys.openai(orgId);
     const { clips } = (
       await openai.chat.completions.parse(
         {
@@ -75,7 +77,8 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     return clips;
   }
 
-  async generateImage(prompt: string, isVertical = false) {
+  async generateImage(orgId: string | undefined, prompt: string, isVertical = false) {
+    const openai = await this._aiKeys.openai(orgId);
     // gpt-image models always return base64 (b64_json) and do not accept the
     // `response_format` parameter, unlike the deprecated dall-e-3.
     const generate = (
@@ -93,7 +96,8 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     return generate.b64_json;
   }
 
-  async generatePromptForPicture(prompt: string) {
+  async generatePromptForPicture(orgId: string | undefined, prompt: string) {
+    const openai = await this._aiKeys.openai(orgId);
     return (
       (
         await openai.chat.completions.parse({
@@ -114,7 +118,8 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     );
   }
 
-  async generateVoiceFromText(prompt: string) {
+  async generateVoiceFromText(orgId: string | undefined, prompt: string) {
+    const openai = await this._aiKeys.openai(orgId);
     return (
       (
         await openai.chat.completions.parse({
@@ -135,7 +140,8 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     );
   }
 
-  async generatePosts(content: string) {
+  async generatePosts(orgId: string | undefined, content: string) {
+    const openai = await this._aiKeys.openai(orgId);
     // gpt-6 models do not accept the `n` parameter, so each of the 5
     // variations of a prompt is its own request
     const posts = (
@@ -184,7 +190,8 @@ Clips must not overlap. Write the title and the post in this language, whatever 
       })
     );
   }
-  async extractWebsiteText(content: string) {
+  async extractWebsiteText(orgId: string | undefined, content: string) {
+    const openai = await this._aiKeys.openai(orgId);
     const websiteContent = await openai.chat.completions.create({
       messages: [
         {
@@ -202,10 +209,11 @@ Clips must not overlap. Write the title and the post in this language, whatever 
 
     const { content: articleContent } = websiteContent.choices[0].message;
 
-    return this.generatePosts(articleContent!);
+    return this.generatePosts(orgId, articleContent!);
   }
 
-  async separatePosts(content: string, len: number) {
+  async separatePosts(orgId: string | undefined, content: string, len: number) {
+    const openai = await this._aiKeys.openai(orgId);
     const SeparatePostsPrompt = z.object({
       posts: z.array(z.string()),
     });
@@ -283,7 +291,8 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     };
   }
 
-  async generateSlidesFromText(text: string) {
+  async generateSlidesFromText(orgId: string | undefined, text: string) {
+    const openai = await this._aiKeys.openai(orgId);
     for (let i = 0; i < 3; i++) {
       try {
         const message = `You are an assistant that takes a text and break it into slides, each slide should have an image prompt and voice text to be later used to generate a video and voice, image prompt should capture the essence of the slide and also have a back dark gradient on top, image prompt should not contain text in the picture, generate between 3-5 slides maximum`;

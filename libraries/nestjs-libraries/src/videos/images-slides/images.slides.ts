@@ -101,7 +101,10 @@ export class ImagesSlides extends VideoAbstract<ImagesSlidesParams> {
       );
     }
 
+    // haSHtag: the video processors get no workspace (and this one is off
+    // without its env keys), so it refuses like any AI call without a key
     const list = await this._openaiService.generateSlidesFromText(
+      undefined,
       customParams.prompt
     );
 

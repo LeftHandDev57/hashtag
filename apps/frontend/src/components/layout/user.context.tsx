@@ -12,6 +12,8 @@ export const UserContext = createContext<
       orgId: string;
       tier: PricingInnerInterface;
       publicApi: string;
+      // haSHtag: the workspace turned AI on with its own key
+      aiKey?: boolean;
       role: 'USER' | 'ADMIN' | 'SUPERADMIN';
       totalChannels: number;
       isLifetime?: boolean;

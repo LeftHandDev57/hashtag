@@ -49,7 +49,9 @@ export class HeygenProvider extends ThirdPartyAbstract<{
 
   async generateVoice(apiKey: string, data: { text: string }) {
     return {
-      voice: await this._openaiService.generateVoiceFromText(data.text),
+      // haSHtag: no workspace reaches this (HeyGen is off without its env
+      // key), so it refuses like any AI call without a workspace key
+      voice: await this._openaiService.generateVoiceFromText(undefined, data.text),
     };
   }
 

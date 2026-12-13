@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { scrubAiKeys } from '@gitroom/nestjs-libraries/openai/ai.keys';
 
 // e.g. "400 Your request was rejected by the safety system, safety_violations=[sexual]"
 const SAFETY_VIOLATIONS_REGEX = /safety_violations=\[([^\]]*)\]/i;
@@ -39,6 +40,7 @@ export function generationError(err: any): HttpException {
   // Not a recognized safety rejection (e.g. an invalid-parameter 400) — return
   // a generic message rather than mislabeling it as a content-safety issue.
   // The real reason (a quota, a bad key, ...) is only useful to the operator, so log it
-  console.error('AI generation failed:', message);
+  // haSHtag: nothing of an API key in the log, whatever the provider quoted
+  console.error('AI generation failed:', scrubAiKeys(message));
   return new HttpException('AI generation failed, please try again later.', 500);
 }

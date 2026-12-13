@@ -35,6 +35,7 @@ import { AppsComponent } from '@gitroom/frontend/components/settings/apps.compon
 import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/third-party.component';
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
 import { AppKeysComponent } from '@gitroom/frontend/components/settings/app.keys.component';
+import { AiKeyComponent } from '@gitroom/frontend/components/settings/ai.key.component';
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
 }> = (props) => {
@@ -103,6 +104,7 @@ export const SettingsPopup: FC<{
     // haSHtag: the workspace's own network apps, for its admins
     if (user?.role !== 'USER') {
       arr.push({ tab: 'app_keys', label: t('app_keys', 'App keys') });
+      arr.push({ tab: 'ai', label: t('ai_settings', 'AI') });
     }
     if (user?.tier?.webhooks) {
       arr.push({ tab: 'webhooks', label: t('webhooks_1', 'Webhooks') });
@@ -220,6 +222,12 @@ export const SettingsPopup: FC<{
               {tab === 'app_keys' && user?.role !== 'USER' && (
                 <div>
                   <AppKeysComponent />
+                </div>
+              )}
+
+              {tab === 'ai' && user?.role !== 'USER' && (
+                <div>
+                  <AiKeyComponent onChange={() => swr.mutate('/user/self')} />
                 </div>
               )}
 
