@@ -5,7 +5,6 @@ import {
   ToolMessage,
 } from '@langchain/core/messages';
 import { END, START, StateGraph } from '@langchain/langgraph';
-import { ChatOpenAI } from '@langchain/openai';
 import { TavilySearch } from '@langchain/tavily';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
@@ -17,18 +16,13 @@ import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 
 const tools = !process.env.TAVILY_API_KEY
   ? []
   : [new TavilySearch({ maxResults: 3 })];
 const toolNode = new ToolNode(tools);
 
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-6.2-sol',
-  // gpt-6 models only call tools (the research step) through the Responses API
-  useResponsesApi: true,
-});
 
 interface WorkflowChannelsState {
   messages: BaseMessage[];
@@ -105,8 +99,15 @@ export class AgentGraphService {
   constructor(
     private _postsService: PostsService,
     private _mediaService: MediaService,
-    private _openaiService: OpenaiService
+    private _openaiService: OpenaiService,
+    private _aiKeys: AiKeysService
   ) {}
+
+  // haSHtag: the model of the workspace the graph runs for, with its own key
+  private model(state: WorkflowChannelsState) {
+    // gpt-6 models only call tools (the research step) through the Responses API
+    return this._aiKeys.chatModel(state.orgId, { useResponsesApi: true });
+  }
   static state = () =>
     new StateGraph<WorkflowChannelsState>({
       channels: {
@@ -131,6 +132,7 @@ export class AgentGraphService {
     });
 
   async startCall(state: WorkflowChannelsState) {
+    const model = await this.model(state);
     const runTools = model.bindTools(tools);
     const response = await ChatPromptTemplate.fromTemplate(
       `
@@ -154,6 +156,7 @@ export class AgentGraphService {
   }
 
   async findCategories(state: WorkflowChannelsState) {
+    const model = await this.model(state);
     const allCategories = await this._postsService.findAllExistingCategories();
     const structuredOutput = model.withStructuredOutput(category);
     const { category: outputCategory } = await ChatPromptTemplate.fromTemplate(
@@ -175,6 +178,7 @@ export class AgentGraphService {
   }
 
   async findTopic(state: WorkflowChannelsState) {
+    const model = await this.model(state);
     const allTopics = await this._postsService.findAllExistingTopicsOfCategory(
       state?.category!
     );
@@ -210,6 +214,7 @@ export class AgentGraphService {
   }
 
   async generateHook(state: WorkflowChannelsState) {
+    const model = await this.model(state);
     const structuredOutput = model.withStructuredOutput(hook);
     const { hook: outputHook } = await ChatPromptTemplate.fromTemplate(
       `
@@ -252,6 +257,7 @@ export class AgentGraphService {
   }
 
   async generateContent(state: WorkflowChannelsState) {
+    const model = await this.model(state);
     const structuredOutput = model.withStructuredOutput(
       contentZod(!!state.isPicture, state.format)
     );
@@ -323,7 +329,7 @@ export class AgentGraphService {
           // stored right away: the state is streamed to the client on every step
           const image = await this.storage.uploadSimple(
             'data:image/png;base64,' +
-              (await this._openaiService.generateImage(p.prompt!))
+              (await this._openaiService.generateImage(state.orgId, p.prompt!))
           );
           return {
             ...p,

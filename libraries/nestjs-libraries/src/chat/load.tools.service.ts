@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
-import { openai } from '@ai-sdk/openai';
+import { AiKeysService } from '@gitroom/nestjs-libraries/openai/ai.keys.service';
 import { Memory } from '@mastra/memory';
 import { pStore } from '@gitroom/nestjs-libraries/chat/mastra.store';
 import { array, object, string } from 'zod';
@@ -20,7 +20,21 @@ const renderArray = (list: string[], show: boolean) => {
 
 @Injectable()
 export class LoadToolsService {
-  constructor(private _moduleRef: ModuleRef) {}
+  constructor(
+    private _moduleRef: ModuleRef,
+    private _aiKeys: AiKeysService
+  ) {}
+
+  // haSHtag: the workspace a request runs for, as the copilot route puts it in
+  // the request context (the organization, as JSON)
+  static organizationId(requestContext: any): string | undefined {
+    try {
+      const raw = requestContext?.get?.('organization');
+      return (typeof raw === 'string' ? JSON.parse(raw) : raw)?.id || undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   async loadTools(mcpOnly = false) {
     return (
@@ -117,7 +131,9 @@ export class LoadToolsService {
       )}
 `;
       },
-      model: openai('gpt-6.2-sol'),
+      // haSHtag: that workspace's own key, or AiNotConfigured
+      model: ({ requestContext }) =>
+        this._aiKeys.aiSdkModel(LoadToolsService.organizationId(requestContext)),
       tools,
       memory: new Memory({
         storage: pStore,

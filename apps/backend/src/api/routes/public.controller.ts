@@ -47,14 +47,9 @@ export class PublicController {
   ) {}
   @Post('/agent')
   async createAgent(@Body() body: { text: string; apiKey: string }) {
-    if (
-      !body.apiKey ||
-      !process.env.AGENT_API_KEY ||
-      body.apiKey !== process.env.AGENT_API_KEY
-    ) {
-      return;
-    }
-    return this._agentGraphInsertService.newPost(body.text);
+    // haSHtag: turned off. It ran AI on the install's own key with no
+    // workspace behind it; AI only runs on a workspace's own key.
+    throw new HttpException('Not found', 404);
   }
 
   // The platform checks the callback when its webhooks are subscribed

@@ -113,11 +113,11 @@ export class MediaService {
         'ai_images',
         async (creditId) => {
           if (generatePromptFirst) {
-            prompt = await this._openAi.generatePromptForPicture(prompt);
+            prompt = await this._openAi.generatePromptForPicture(org.id, prompt);
             console.log('Prompt:', prompt);
           }
           return {
-            output: await this._openAi.generateImage(prompt),
+            output: await this._openAi.generateImage(org.id, prompt),
             creditId,
           };
         },

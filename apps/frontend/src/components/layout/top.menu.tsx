@@ -18,6 +18,8 @@ interface MenuItemInterface {
 
 export const useMenuItem = () => {
   const { isGeneral, automations } = useVariables();
+  // haSHtag: the assistant shows once the workspace turned AI on with its own key
+  const user = useUser();
   const t = useT();
 
   const firstMenu = [
@@ -44,6 +46,7 @@ export const useMenuItem = () => {
     },
     {
       name: 'Agent',
+      hide: !user?.aiKey,
       icon: (
         <svg
           xmlns="http://www.w3.org/2000/svg"
