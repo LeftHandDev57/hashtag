@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const answer = { status: 400, text: 'Enter a name for your workspace' };
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => async () => ({
+    ok: answer.status < 400,
     status: answer.status,
     text: async () => answer.text,
     json: async () => ({}),
@@ -76,12 +77,16 @@ describe('the sign-up page with a provider but no code', () => {
 
   it('with a code it finishes the sign-in as before', async () => {
     const replace = vi.fn();
-    vi.stubGlobal('location', { ...window.location, replace, assign: vi.fn() });
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace, assign });
+    answer.status = 200;
     search = new URLSearchParams('provider=GENERIC&code=c1&state=s1');
     const { Register } = await import('@gitroom/frontend/components/auth/register');
     render(React.createElement(Register));
     await new Promise((r) => setTimeout(r, 50));
     expect(replace).not.toHaveBeenCalledWith('/auth/login');
+    expect(assign).not.toHaveBeenCalled();
+    answer.status = 400;
     vi.unstubAllGlobals();
     search = new URLSearchParams();
   });

@@ -17,7 +17,7 @@ Postiz is licensed under the **GNU Affero General Public License v3.0**, and so 
 
 ## Branches
 
-- `hashtag` (default): upstream release tag + LeftHandDev's changes (`v2.26.2` plus milestones 1 to 3).
+- `hashtag` (default): upstream release tag + LeftHandDev's changes (`v2.31.0` plus haSHtag's changes).
 - `main`: upstream's `main`, untouched.
 
 ## What changes and why

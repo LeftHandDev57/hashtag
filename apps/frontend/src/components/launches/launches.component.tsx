@@ -827,7 +827,9 @@ export const LaunchesComponent = () => {
             {sortedIntegrations?.length > 0 ? (
               <>
                 <NewPost />
-                {user?.tier?.ai && billingEnabled && <GeneratorComponent />}
+                {user?.tier?.ai && !!user?.aiKey && billingEnabled && (
+                  <GeneratorComponent />
+                )}
               </>
             ) : (
               <div className="flex-1">

@@ -6,6 +6,7 @@ import {
   reserveConnectState,
 } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { withProviderAppKeys } from '@gitroom/nestjs-libraries/integrations/provider.app.keys';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -102,9 +103,13 @@ export class EnterpriseController {
         load.provider
       );
 
-      const { codeVerifier, state, url } = await reserveConnectState(
+      // haSHtag: the sign-in link is built with this workspace's own app keys
+      const { codeVerifier, state, url } = await withProviderAppKeys(
         org.id,
-        () => integrationProvider.generateAuthUrl()
+        () =>
+          reserveConnectState(org.id, () =>
+            integrationProvider.generateAuthUrl()
+          )
       );
 
       if (load.refreshId) {

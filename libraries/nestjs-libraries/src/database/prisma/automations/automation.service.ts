@@ -93,10 +93,10 @@ export class AutomationService {
   ) {}
 
   // the platforms that can run automations on this instance
-  getAutomationTypes() {
-    return automationsEnabled()
-      ? this._integrationManager.getAllAutomations()
-      : [];
+  // haSHtag: none yet. A webhook carries no workspace, so it can't be checked
+  // against that workspace's app secret and is refused (docs/haSHtag/PLAN.md)
+  getAutomationTypes(): ReturnType<IntegrationManager['getAllAutomations']> {
+    return [];
   }
 
   // the automation actions the permissions of a channel allow, a channel

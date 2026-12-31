@@ -22,7 +22,9 @@ export abstract class VideoAbstract<T> {
 
   abstract process(
     output: 'vertical' | 'horizontal',
-    customParams?: T
+    customParams?: T,
+    // haSHtag: AI calls run on this workspace's own key
+    organizationId?: string
   ): Promise<URL>;
 }
 

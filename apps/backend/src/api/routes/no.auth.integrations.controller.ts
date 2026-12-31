@@ -107,15 +107,8 @@ export class NoAuthIntegrationsController {
     // the provider under the state: a state only connects that provider, and
     // credential providers (which don't use the verifier) still need it, so
     // their state can't be reused once it connected a channel
-    // haSHtag: taken in one step (GETDEL), so two requests with the same
-    // state can't both connect; a credential provider keeps it (see below)
-    const storedVerifier = integrationProvider.customFields
-      ? await ioRedis.get(`login:${body.state}`)
-      : await ioRedis.getdel(`login:${body.state}`);
+    const storedVerifier = await ioRedis.get(`login:${body.state}`);
     const stateProvider = await ioRedis.get(`provider:${body.state}`);
-    const getCodeVerifier = integrationProvider.customFields
-      ? 'none'
-      : storedVerifier;
     const organization = await ioRedis.get(`organization:${body.state}`);
     if (!storedVerifier || (stateProvider && stateProvider !== integration)) {
       // The state expires after an hour and is deleted once used (page reload)
@@ -151,8 +144,21 @@ export class NoAuthIntegrationsController {
       );
     }
 
-    if (!integrationProvider.customFields) {
-      await ioRedis.del(`login:${body.state}`);
+    // haSHtag: claimed in one step (GETDEL), after the confirmation above, so two
+    // requests with the same state can't both connect; a credential provider
+    // keeps it until it connected
+    const getCodeVerifier = integrationProvider.customFields
+      ? 'none'
+      : await ioRedis.getdel(`login:${body.state}`);
+    if (!getCodeVerifier) {
+      // The state expires after an hour and is deleted once used (page reload)
+      console.log(
+        `Connect link expired or already used for ${integration} in organization ${organization}`
+      );
+      throw new HttpException(
+        'This connection link expired or was already used, please connect the channel again',
+        400
+      );
     }
 
     const details = integrationProvider.externalUrl

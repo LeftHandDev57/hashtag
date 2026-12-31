@@ -566,7 +566,8 @@ export class MediaService {
         async (creditId) => {
           const loadedData = await video.instance.process(
             body.output,
-            body.customParams
+            body.customParams,
+            org.id
           );
 
           const file = await this.storage.uploadSimple(loadedData);

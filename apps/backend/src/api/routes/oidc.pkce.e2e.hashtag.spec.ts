@@ -235,6 +235,17 @@ describe('LeftHandDev sign-in through the real Nest app (PKCE S256, state cookie
   });
 
   // last: it uses up this address's allowance
+  it('a second sign-in gets its own state, so an older tab cannot use it up', async () => {
+    const older = await start();
+    const response = await fetch(`${base}/auth/oauth/GENERIC`, {
+      headers: { cookie: `oauth_state=${older.state}` },
+    });
+    const cookies = response.headers.getSetCookie();
+    const newer = cookies.map((c) => c.match(/^oauth_state=([^;]+)/)?.[1]).find(Boolean);
+    expect(newer).toBeTruthy();
+    expect(newer).not.toBe(older.state);
+  });
+
   it('the sign-in link is rate limited per address', async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 40; i++) {

@@ -170,7 +170,7 @@ const scrubbed = <T>(value: T): T => {
 // pasted token are never recorded, whatever the scrubber would catch
 const secretBodyRoutes = [
   /\/provider-credentials(?:[/?#]|$)/,
-  /\/integrations\/social\/[^/?#]+\/token(?:[?#]|$)/,
+  /\/integrations\/social\/[^/?#]+\/token\/?(?:[?#]|$)/,
   /\/integrations\/social-connect\//,
 ];
 export const ignoreSecretRequestBody = (url: string) =>

@@ -202,8 +202,15 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
   - a copy of `.env` (without `ENCRYPTION_KEY`, the stored tokens and app secrets can't be read).
   - This needs the NAS backup job the owner is deciding on.
 - **Rollback**:
-  - Our migrations are additive, so the previous image runs against the new schema.
-  - Point compose at the previous digest and restart.
+  - The image runs `prisma db push` at start-up. An older image refuses to drop columns or tables
+    that hold data, and then **does not start**. Additive changes are not enough for a rollback.
+  - Before every deploy, rehearse the rollback on a filled, upgraded copy with the previous
+    published digest, and write down what has to be dropped first. Never accept data loss blindly.
+  - Then: back up, drop exactly those columns or tables, point compose at the previous digest.
+  - From v2.31.0 back to `hashtag-v2.26.2-8` (rehearsed 2027-01-01):
+    `alter table "Organization" drop column "autoLinkPreview";`
+    `alter table "User" drop column "sendInfoEmails", drop column "sessionsValidAfter";`
+    `alter table "Post" drop column note;`
   - Restore the dump only if data is wrong.
 - **AGPL**: the README's "Where the running service's source is" table names the exact tag that is
   deployed. The app footer also links to that tag.

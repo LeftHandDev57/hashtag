@@ -144,6 +144,25 @@ describe('connect a channel with a pasted token', () => {
     expect(await ioRedis.get(`pasted:${state}`)).toBeTruthy();
   });
 
+  it('a browser asked to confirm can then connect, once', async () => {
+    const provider = fakeProvider({ withToken: false });
+    await ioRedis.set('organization:shared1', 'org-b');
+    await ioRedis.set('login:shared1', 'verifier');
+    await ioRedis.set('provider:shared1', 'instagram');
+    await ioRedis.set('browser:shared1', 'browser-a');
+    const connect = (confirmed: boolean) =>
+      noAuth(provider).connectSocialMedia(
+        'instagram',
+        { state: 'shared1', code: 'c', timezone: 'UTC', confirmed } as any,
+        request('browser-b')
+      );
+
+    await expect(connect(false)).rejects.toMatchObject({ status: 428 });
+    expect(seen.oauth).toBe(0);
+    await Promise.allSettled([connect(true), connect(true)]);
+    expect(seen.oauth).toBe(1);
+  });
+
   it('two requests racing with one pasted state: only one reaches the provider', async () => {
     const provider = fakeProvider();
     const { state } = await startPaste(provider);

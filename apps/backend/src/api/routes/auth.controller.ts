@@ -243,19 +243,14 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 600000 } })
   @Get('/oauth/:provider')
   async oauthLink(
-    @Req() req: Request,
     @Param('provider') provider: string,
     @Query() query: any,
     @Res({ passthrough: true }) response: Response
   ) {
-    // keep the state of a sign-in this browser already started: a second click
-    // or tab replacing it would fail the first one when it comes back. Never
-    // for a wallet: it signs the state, so the caller must not choose it
-    const state =
-      provider !== 'WALLET' &&
-      req?.cookies?.oauth_state?.startsWith?.('login-')
-        ? req.cookies.oauth_state
-        : `login-${makeSecureId(16)}`;
+    // haSHtag: a new state for every sign-in. The browser holds one binding
+    // (below), so a tab that kept an older state has to be turned away before
+    // it uses up the newer sign-in's PKCE verifier
+    const state = `login-${makeSecureId(16)}`;
     // haSHtag: a secret of this browser for this sign-in, separate from the
     // state (which travels in the redirect URL): only this browser can finish
     // it. Host-only, httpOnly, Lax: sent on the same-site callback request

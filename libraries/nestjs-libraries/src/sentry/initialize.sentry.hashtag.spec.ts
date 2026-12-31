@@ -94,6 +94,7 @@ describe('Sentry never receives an app secret or a pasted token', () => {
     expect(ignoreSecretRequestBody('/provider-credentials/facebook')).toBe(true);
     expect(ignoreSecretRequestBody('https://hashtag.example/api/provider-credentials/facebook')).toBe(true);
     expect(ignoreSecretRequestBody('/integrations/social/instagram/token')).toBe(true);
+    expect(ignoreSecretRequestBody('/integrations/social/instagram/token/')).toBe(true);
     expect(ignoreSecretRequestBody('/integrations/social-connect/instagram')).toBe(true);
     expect(ignoreSecretRequestBody('/integrations/social/instagram')).toBe(false);
     expect(ignoreSecretRequestBody('/posts')).toBe(false);

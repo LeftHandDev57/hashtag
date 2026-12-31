@@ -84,11 +84,12 @@ export function Register() {
       window.location.assign('/auth/login?expired=1');
       return;
     }
-    const {
-      token,
-      invite: inviteInfo,
-      inviteRefused: refused,
-    } = await response.json().catch(() => ({}));
+    const answer = await response.json().catch((): null => null);
+    if (!answer) {
+      window.location.assign('/auth/login?expired=1');
+      return;
+    }
+    const { token, invite: inviteInfo, inviteRefused: refused } = answer;
     if (refused) {
       // signed in, but the invite was for someone else: say so, then go on
       setInviteRefused(true);
