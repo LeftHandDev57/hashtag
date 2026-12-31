@@ -211,6 +211,20 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
     `alter table "Organization" drop column "autoLinkPreview";`
     `alter table "User" drop column "sendInfoEmails", drop column "sessionsValidAfter";`
     `alter table "Post" drop column note;`
+  - Dropping a column loses its values, so export them first (`psql`, on the upgraded database):
+    `\copy (select id, "autoLinkPreview" from "Organization") to 'org.csv' csv`
+    `\copy (select id, "sendInfoEmails", "sessionsValidAfter" from "User") to 'user.csv' csv`
+    `\copy (select id, note from "Post" where note is not null) to 'post.csv' csv`
+  - After upgrading again (the columns are back, with defaults), put them back by id, which
+    leaves everything changed while rolled back alone. In one `psql` session:
+    `create temp table o (id text, a boolean);` `\copy o from 'org.csv' csv`
+    `update "Organization" t set "autoLinkPreview" = o.a from o where t.id = o.id;`
+    `create temp table u (id text, a boolean, b timestamp(3));` `\copy u from 'user.csv' csv`
+    `update "User" t set "sendInfoEmails" = u.a, "sessionsValidAfter" = u.b from u where t.id = u.id;`
+    `create temp table p (id text, a text);` `\copy p from 'post.csv' csv`
+    `update "Post" t set note = p.a from p where t.id = p.id;`
+  - While rolled back, the old version does not read `sessionsValidAfter`: sign-in sessions it
+    had refused work again. Rotate `JWT_SECRET` if that matters.
   - Restore the dump only if data is wrong.
 - **AGPL**: the README's "Where the running service's source is" table names the exact tag that is
   deployed. The app footer also links to that tag.

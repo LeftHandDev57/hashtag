@@ -340,6 +340,17 @@ export class AutomationService {
       orgId,
       id
     );
+    // haSHtag: a rule made before automations were turned off stays off
+    if (
+      status &&
+      automation &&
+      !this.getAutomationTypes().some((p) => p.identifier === automation.platform)
+    ) {
+      throw new HttpException(
+        'This platform does not support automations',
+        400
+      );
+    }
     if (
       !automation ||
       !(await this._automationRepository.changeActivation(orgId, id, status))
