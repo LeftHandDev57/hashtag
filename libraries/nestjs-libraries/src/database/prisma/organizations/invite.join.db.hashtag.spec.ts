@@ -29,7 +29,7 @@ describe.skipIf(!url)('invites on a real database', () => {
   beforeAll(async () => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
     const wrap = { model: prisma } as any;
-    repository = new OrganizationRepository(wrap, wrap, wrap);
+    repository = new OrganizationRepository(wrap, wrap, wrap, wrap);
     orgs = new OrganizationService(repository, { hasEmailProvider: () => false } as any);
     auth = new AuthService(
       { getUserByProvider: (providerId: string, providerName: any) => prisma.user.findFirst({ where: { providerId, providerName } }) } as any,
@@ -37,6 +37,7 @@ describe.skipIf(!url)('invites on a real database', () => {
       {} as any,
       { getProvider: () => ({ getToken: async () => 'access', getUser: async () => profile }) } as any,
       { lead: async (): Promise<void> => undefined } as any,
+      {} as any,
       {} as any
     );
     const owner = await repository.createProviderUser({ email: `${run}-owner@example.test`, provider: 'GITHUB', providerId: `${run}-owner` }, '', '');
