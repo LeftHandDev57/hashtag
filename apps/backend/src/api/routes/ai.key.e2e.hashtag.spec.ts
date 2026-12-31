@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AiKeyController } from '@gitroom/backend/api/routes/ai.key.controller';
 import { CopilotController } from '@gitroom/backend/api/routes/copilot.controller';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
@@ -27,6 +28,7 @@ import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webho
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { AgentGraphService } from '@gitroom/nestjs-libraries/agent/agent.graph.service';
 import { ShortLinkService } from '@gitroom/nestjs-libraries/short-linking/short.link.service';
+import { ExtractContentService } from '@gitroom/nestjs-libraries/openai/extract.content.service';
 
 // the agent's memory store connects to Postgres when it is imported
 vi.mock('@gitroom/nestjs-libraries/chat/mastra.store', () => ({ pStore: {} }));
@@ -77,6 +79,7 @@ const table = {
 const generatorStarted = vi.fn();
 
 @Module({
+  imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 1000 }])],
   controllers: [AiKeyController, CopilotController, PostsController],
   providers: [
     { provide: APP_GUARD, useClass: PoliciesGuard },
@@ -92,6 +95,7 @@ const generatorStarted = vi.fn();
     { provide: MastraService, useValue: { mastra: async () => { throw new Error('the agent must not start without a key'); } } },
     { provide: AgentGraphService, useValue: { start: (...args: any[]) => { generatorStarted(...args); return (async function* () {})(); } } },
     { provide: ShortLinkService, useValue: {} },
+    { provide: ExtractContentService, useValue: {} },
   ],
 })
 class TestAppModule implements NestModule {

@@ -15,6 +15,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
+import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { AuthService as Jwt } from '@gitroom/helpers/auth/auth.service';
 import dayjs from 'dayjs';
 
@@ -108,6 +109,8 @@ const orgsOf = (providerId: string) => {
     { provide: EmailService, useValue: { hasProvider: () => false } },
     { provide: AttributionService, useValue: { lead: async (): Promise<void> => undefined } },
     { provide: TrackService, useValue: {} },
+    // billing is off on haSHtag: nothing here may call it
+    { provide: PaymentService, useValue: {} },
   ],
 })
 class TestInviteModule {}

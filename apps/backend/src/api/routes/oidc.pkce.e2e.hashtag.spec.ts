@@ -14,6 +14,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
+import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 
 // A stand-in for the identity provider (Rauthy): it answers the token request
 // only for a code it issued and a code_verifier whose S256 hash is the
@@ -80,6 +81,8 @@ const authorize = (link: string) => {
     { provide: EmailService, useValue: { hasProvider: () => false } },
     { provide: AttributionService, useValue: {} },
     { provide: TrackService, useValue: {} },
+    // billing is off on haSHtag: nothing here may call it
+    { provide: PaymentService, useValue: {} },
   ],
 })
 class TestAuthModule {}

@@ -49,6 +49,9 @@ const manager = (provider: any) =>
       id === 'instagram' ? provider : { identifier: id },
   } as any);
 
+// the browser that asked for the connection carries this cookie (upstream)
+const request = (browser = 'browser-a') => ({ cookies: { connect: browser } }) as any;
+
 const startPaste = (provider: any, integration = 'instagram') =>
   new IntegrationsController(
     manager(provider),
@@ -58,7 +61,13 @@ const startPaste = (provider: any, integration = 'instagram') =>
     {} as any,
     {} as any,
     encryption
-  ).connectWithToken({ id: 'org-a' } as any, integration, { token: ` ${TOKEN} ` });
+  ).connectWithToken(
+    { id: 'org-a' } as any,
+    integration,
+    { token: ` ${TOKEN} ` },
+    request(),
+    { cookie: () => {} } as any
+  );
 
 const noAuth = (provider: any, extra: { integrationService?: any; permissions?: any; refresh?: any } = {}) =>
   new NoAuthIntegrationsController(
@@ -112,7 +121,7 @@ describe('connect a channel with a pasted token', () => {
     const provider = fakeProvider();
     const { state } = await startPaste(provider);
     const connect = () =>
-      noAuth(provider).connectSocialMedia('instagram', { state, code: 'pasted', timezone: 'UTC' } as any);
+      noAuth(provider).connectSocialMedia('instagram', { state, code: 'pasted', timezone: 'UTC' } as any, request());
 
     await expect(connect()).rejects.toBeInstanceOf(NotEnoughScopes);
     expect(seen.org).toBe('org-a');
@@ -125,12 +134,22 @@ describe('connect a channel with a pasted token', () => {
     expect(seen.tokens).toHaveLength(1);
   });
 
+  it('a browser that did not paste the token is asked first, and the token stays unused', async () => {
+    const provider = fakeProvider();
+    const { state } = await startPaste(provider);
+    await expect(
+      noAuth(provider).connectSocialMedia('instagram', { state, code: 'pasted', timezone: 'UTC' } as any, request('browser-b'))
+    ).rejects.toMatchObject({ status: 428 });
+    expect(seen.tokens).toEqual([]);
+    expect(await ioRedis.get(`pasted:${state}`)).toBeTruthy();
+  });
+
   it('two requests racing with one pasted state: only one reaches the provider', async () => {
     const provider = fakeProvider();
     const { state } = await startPaste(provider);
     const results = await Promise.allSettled(
       [1, 2, 3].map(() =>
-        noAuth(provider).connectSocialMedia('instagram', { state, code: 'pasted', timezone: 'UTC' } as any)
+        noAuth(provider).connectSocialMedia('instagram', { state, code: 'pasted', timezone: 'UTC' } as any, request())
       )
     );
     expect(seen.tokens).toHaveLength(1);
@@ -142,9 +161,10 @@ describe('connect a channel with a pasted token', () => {
     await ioRedis.set('organization:race1', 'org-b');
     await ioRedis.set('login:race1', 'verifier');
     await ioRedis.set('provider:race1', 'instagram');
+    await ioRedis.set('browser:race1', 'browser-a');
     await Promise.allSettled(
       [1, 2, 3].map(() =>
-        noAuth(provider).connectSocialMedia('instagram', { state: 'race1', code: 'c', timezone: 'UTC' } as any)
+        noAuth(provider).connectSocialMedia('instagram', { state: 'race1', code: 'c', timezone: 'UTC' } as any, request())
       )
     );
     expect(seen.oauth).toBe(1);
@@ -156,8 +176,9 @@ describe('connect a channel with a pasted token', () => {
     await ioRedis.set('organization:s1', 'org-b');
     await ioRedis.set('login:s1', 'verifier');
     await ioRedis.set('provider:s1', 'instagram');
+    await ioRedis.set('browser:s1', 'browser-a');
     await expect(
-      noAuth(provider).connectSocialMedia('instagram', { state: 's1', code: 'c', timezone: 'UTC' } as any)
+      noAuth(provider).connectSocialMedia('instagram', { state: 's1', code: 'c', timezone: 'UTC' } as any, request())
     ).rejects.toBeInstanceOf(NotEnoughScopes);
     expect(seen.org).toBe('org-b');
   });
@@ -180,7 +201,7 @@ describe('connect a channel with a pasted token', () => {
         channelsLeft: async () => undefined,
       },
       refresh: { startRefreshWorkflow: async () => {} },
-    }).connectSocialMedia('instagram', { state, code: 'pasted', timezone: '0' } as any);
+    }).connectSocialMedia('instagram', { state, code: 'pasted', timezone: '0' } as any, request());
 
     expect(answer.id).toBe('ch-1');
     expect(answer.pages).toEqual([{ id: 'ig-1', pageId: 'p-1', name: 'Page' }]);
