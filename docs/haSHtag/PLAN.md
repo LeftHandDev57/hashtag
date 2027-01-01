@@ -219,7 +219,8 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
   - After upgrading again (the columns are back, with defaults), stop the app once more and put
     them back by id, which leaves everything changed while rolled back alone. In one `psql`
     session, then start the app:
-    (To keep users out until then, add the columns with the push alone first:
+    (To keep users out until then, put the upgraded digest back in `compose.yaml` first, then,
+    without starting the app, add the columns with the push alone:
     `docker compose run --rm postiz pnpm run prisma-db-push`, restore, then start the app.)
     `create temp table o (id text, a boolean);` `\copy o from 'org.csv' csv`
     `update "Organization" t set "autoLinkPreview" = o.a from o where t.id = o.id;`
