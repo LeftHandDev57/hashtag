@@ -216,12 +216,13 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
     `\copy (select id, "autoLinkPreview" from "Organization") to 'org.csv' csv`
     `\copy (select id, "sendInfoEmails", "sessionsValidAfter" from "User") to 'user.csv' csv`
     `\copy (select id, note from "Post" where note is not null) to 'post.csv' csv`
-  - After upgrading again (the columns are back, with defaults), stop the app once more and put
-    them back by id, which leaves everything changed while rolled back alone. In one `psql`
-    session, then start the app:
-    (To keep users out until then, put the upgraded digest back in `compose.yaml` first, then,
-    without starting the app, add the columns with the push alone:
-    `docker compose run --rm postiz pnpm run prisma-db-push`, restore, then start the app.)
+  - To upgrade again and keep the values, in this order. It keeps users out until the values are
+    back, and leaves everything changed while rolled back alone:
+    1. `docker compose stop postiz`, and put the upgraded digest back in `compose.yaml`.
+    2. Add the columns (with defaults) without starting the app:
+       `docker compose run --rm postiz pnpm run prisma-db-push`.
+    3. Put the values back by id, with the statements below, in one `psql` session.
+    4. `docker compose up -d --no-deps postiz` (not `start`, which would run the old container).
     `create temp table o (id text, a boolean);` `\copy o from 'org.csv' csv`
     `update "Organization" t set "autoLinkPreview" = o.a from o where t.id = o.id;`
     `create temp table u (id text, a boolean, b timestamp(3));` `\copy u from 'user.csv' csv`
