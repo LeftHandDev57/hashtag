@@ -7,13 +7,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 // "Join workspace" screen and the submit: the server answers 400 and the form
 // must show the workspace-name field WITH the reason (the real component; only
 // its app hooks and providers are stubbed)
-const answer = { status: 400, text: 'Enter a name for your workspace' };
+const answer = { status: 400, text: 'Enter a name for your workspace', body: {} as object };
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => async () => ({
     ok: answer.status < 400,
     status: answer.status,
     text: async () => answer.text,
-    json: async () => ({}),
+    json: async () => answer.body,
     headers: new Headers(),
   }),
 }));
@@ -80,13 +80,15 @@ describe('the sign-up page with a provider but no code', () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, replace, assign });
     answer.status = 200;
+    answer.body = { token: 'provider-token' };
     search = new URLSearchParams('provider=GENERIC&code=c1&state=s1');
     const { Register } = await import('@gitroom/frontend/components/auth/register');
     render(React.createElement(Register));
-    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(screen.getByPlaceholderText('Company')).toBeTruthy());
     expect(replace).not.toHaveBeenCalledWith('/auth/login');
     expect(assign).not.toHaveBeenCalled();
     answer.status = 400;
+    answer.body = {};
     vi.unstubAllGlobals();
     search = new URLSearchParams();
   });

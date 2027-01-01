@@ -124,8 +124,10 @@ describe('LeftHandDev sign-in through the real Nest app (PKCE S256, state cookie
   });
 
   // GET /auth/oauth/GENERIC: the link and the cookies the browser keeps
-  const start = async () => {
-    const response = await fetch(`${base}/auth/oauth/GENERIC`);
+  const start = async (sent: Record<string, string> = {}) => {
+    const response = await fetch(`${base}/auth/oauth/GENERIC`, {
+      headers: { cookie: Object.entries(sent).map(([k, v]) => `${k}=${v}`).join('; ') },
+    });
     const link = await response.text();
     const cookies = response.headers.getSetCookie();
     const value = (name: string) =>
@@ -235,15 +237,16 @@ describe('LeftHandDev sign-in through the real Nest app (PKCE S256, state cookie
   });
 
   // last: it uses up this address's allowance
-  it('a second sign-in gets its own state, so an older tab cannot use it up', async () => {
+  it('a second sign-in gets its own state, and an older tab cannot use it up', async () => {
     const older = await start();
-    const response = await fetch(`${base}/auth/oauth/GENERIC`, {
-      headers: { cookie: `oauth_state=${older.state}` },
-    });
-    const cookies = response.headers.getSetCookie();
-    const newer = cookies.map((c) => c.match(/^oauth_state=([^;]+)/)?.[1]).find(Boolean);
-    expect(newer).toBeTruthy();
-    expect(newer).not.toBe(older.state);
+    const newer = await start({ oauth_state: older.state });
+    expect(newer.state).not.toBe(older.state);
+    // the browser now holds the newer sign-in's cookies, in both tabs
+    const cookies = { oauth_state: newer.state, oauth_binding: newer.binding };
+
+    expect((await exists(authorize(older.link), cookies)).status).toBe(400);
+    expect(tokenCalls).toHaveLength(0);
+    expect((await exists(authorize(newer.link), cookies)).status).toBe(200);
   });
 
   it('the sign-in link is rate limited per address', async () => {

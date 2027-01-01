@@ -206,7 +206,8 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
     that hold data, and then **does not start**. Additive changes are not enough for a rollback.
   - Before every deploy, rehearse the rollback on a filled, upgraded copy with the previous
     published digest, and write down what has to be dropped first. Never accept data loss blindly.
-  - Then: back up, drop exactly those columns or tables, point compose at the previous digest.
+  - Then: stop the app (`docker compose stop postiz`; Postgres stays up), back up, export and
+    drop exactly those columns or tables, point compose at the previous digest and start it.
   - From v2.31.0 back to `hashtag-v2.26.2-8` (rehearsed 2027-01-01):
     `alter table "Organization" drop column "autoLinkPreview";`
     `alter table "User" drop column "sendInfoEmails", drop column "sessionsValidAfter";`
@@ -215,12 +216,14 @@ Two ways in, both per workspace (stored in `ProviderCredential.extra`):
     `\copy (select id, "autoLinkPreview" from "Organization") to 'org.csv' csv`
     `\copy (select id, "sendInfoEmails", "sessionsValidAfter" from "User") to 'user.csv' csv`
     `\copy (select id, note from "Post" where note is not null) to 'post.csv' csv`
-  - After upgrading again (the columns are back, with defaults), put them back by id, which
-    leaves everything changed while rolled back alone. In one `psql` session:
+  - After upgrading again (the columns are back, with defaults), stop the app once more and put
+    them back by id, which leaves everything changed while rolled back alone. In one `psql`
+    session, then start the app:
     `create temp table o (id text, a boolean);` `\copy o from 'org.csv' csv`
     `update "Organization" t set "autoLinkPreview" = o.a from o where t.id = o.id;`
     `create temp table u (id text, a boolean, b timestamp(3));` `\copy u from 'user.csv' csv`
-    `update "User" t set "sendInfoEmails" = u.a, "sessionsValidAfter" = u.b from u where t.id = u.id;`
+    `update "User" t set "sendInfoEmails" = u.a, "sessionsValidAfter" = greatest(t."sessionsValidAfter", u.b)`
+    `from u where t.id = u.id;` (`greatest` keeps a newer cutoff, from a password reset since)
     `create temp table p (id text, a text);` `\copy p from 'post.csv' csv`
     `update "Post" t set note = p.a from p where t.id = p.id;`
   - While rolled back, the old version does not read `sessionsValidAfter`: sign-in sessions it
